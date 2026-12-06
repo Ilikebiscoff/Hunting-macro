@@ -48,10 +48,10 @@ public final class MudwormMacro implements Feature {
     public void init() {
         Config.load();
         SpotScanner.loadSites();
-        KeyMapping toggle = KeyMappingHelper.registerKeyMapping((KeyMapping)new KeyMapping("key.nablzzaddons.mudworm_toggle", InputConstants.Type.KEYSYM, 75, KeyMapping.Category.MISC));
+        KeyMapping toggle = KeyMappingHelper.registerKeyMapping((KeyMapping)new KeyMapping("key.nablzzaddons.mudworm_toggle", InputConstants.Type.KEYBOARD, 75, KeyMapping.Category.MISC));
         ClientTickEvents.START_CLIENT_TICK.register(mc -> {
             while (toggle.consumeClick()) {
-                if (mc.player == null || mc.screen != null) continue;
+                if (mc.player == null || mc.gui.screen() != null) continue;
                 M.toggle(mc);
             }
             SpotScanner.tick(mc);
@@ -61,7 +61,7 @@ public final class MudwormMacro implements Feature {
         HudElementRegistry.addLast((Identifier)Identifier.fromNamespaceAndPath((String)"mudwormmacro", (String)"status"), Hud::render);
         LevelRenderEvents.BEFORE_GIZMOS.register(context -> {
             Minecraft mc = Minecraft.getInstance();
-            if (M.running() && mc.player != null && (mc.screen == null || com.nablzz.addons.arcade.Arcade.isArcade(mc.screen))) {
+            if (M.running() && mc.player != null && (mc.gui.screen() == null || com.nablzz.addons.arcade.Arcade.isArcade(mc.gui.screen()))) {
                 MudwormMacro.M.aim.frame(mc, mc.player);
             }
             if (Config.esp) {
@@ -324,7 +324,7 @@ public final class MudwormMacro implements Feature {
     /** Opens the mini game on the next tick (a command typed in chat closes the chat screen right after it ran). */
     static void openBlatantGame() {
         Minecraft mc = Minecraft.getInstance();
-        mc.execute(() -> mc.setScreen(new BlatantGame()));
+        mc.execute(() -> mc.gui.setScreen(new BlatantGame()));
     }
 
     private static LiteralArgumentBuilder<FabricClientCommandSource> lit(String name) {

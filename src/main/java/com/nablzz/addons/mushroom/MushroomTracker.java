@@ -1,5 +1,6 @@
 package com.nablzz.addons.mushroom;
 
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -51,11 +52,11 @@ public class MushroomTracker {
         ClientboundLevelParticlesPacket p;
         while ((p = QUEUE.poll()) != null) {
             if (level == null) continue;
-            var id = BuiltInRegistries.PARTICLE_TYPE.getKey(p.getParticle().getType());
+            var id = BuiltInRegistries.PARTICLE_TYPE.getKey(p.particle().getType());
             String name = String.valueOf(id);
             if (scanning) SEEN.merge(name, 1, Integer::sum);
             if (!markers.contains(name)) continue;
-            BlockPos hit = findMushroom(level, p.getX(), p.getY(), p.getZ());
+            BlockPos hit = findMushroom(level, p.x(), p.y(), p.z());
             if (hit != null && MUSHROOMS.put(hit, System.currentTimeMillis()) == null) VERSION.incrementAndGet();
         }
         long now = System.currentTimeMillis();
@@ -67,7 +68,7 @@ public class MushroomTracker {
                 continue;
             }
             if (!level.isLoaded(bp)) continue; // out of loaded range: keep remembering it
-            boolean near = mc.player != null && mc.player.position().distanceToSqr(bp.getCenter()) < SEE_RANGE * SEE_RANGE;
+            boolean near = mc.player != null && mc.player.position().distanceToSqr(Vec3.atCenterOf(bp)) < SEE_RANGE * SEE_RANGE;
             if (!isMushroom(level.getBlockState(bp).getBlock()) || (near && now - en.getValue() > EXPIRE_MS)) {
                 it.remove();
             }

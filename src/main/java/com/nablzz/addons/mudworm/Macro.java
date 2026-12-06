@@ -377,7 +377,7 @@ public final class Macro {
             return;
         }
         this.lastPos = pos;
-        if (mc.screen != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.screen)) {
+        if (mc.gui.screen() != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.gui.screen())) {
             Macro.release(mc);
             this.status = "Paused (screen open)";
             return;
@@ -642,7 +642,7 @@ public final class Macro {
         Vec3 eye = p.getEyePosition();
         for (BlockPos s : SpotScanner.SPOTS.keySet()) {
             double d;
-            if (this.skipUntil.containsKey(s) || SpotScanner.BLACKLIST.contains(s) || (d = s.getCenter().distanceToSqr(eye)) > (Config.reach + 0.5) * (Config.reach + 0.5) || d >= bd || Macro.clickPoint((Level)mc.level, p, eye, s) == null) continue;
+            if (this.skipUntil.containsKey(s) || SpotScanner.BLACKLIST.contains(s) || (d = Vec3.atCenterOf(s).distanceToSqr(eye)) > (Config.reach + 0.5) * (Config.reach + 0.5) || d >= bd || Macro.clickPoint((Level)mc.level, p, eye, s) == null) continue;
             bd = d;
             best = s;
         }
@@ -651,7 +651,7 @@ public final class Macro {
 
     public boolean isExposed(BlockPos s) {
         LocalPlayer pl = Minecraft.getInstance().player;
-        if (pl != null && pl.getEyePosition().distanceToSqr(s.getCenter()) <= Config.reach * Config.reach) {
+        if (pl != null && pl.getEyePosition().distanceToSqr(Vec3.atCenterOf(s)) <= Config.reach * Config.reach) {
             return true;
         }
         long now = System.currentTimeMillis();
@@ -669,7 +669,7 @@ public final class Macro {
         double reach = Config.reach - 0.3;
         int rad = (int)Math.ceil(reach) + 1;
         boolean sawChunk = false;
-        Vec3[] aims = new Vec3[]{new Vec3((double)s.getX() + 0.5, (double)s.getY() + 0.95, (double)s.getZ() + 0.5), s.getCenter()};
+        Vec3[] aims = new Vec3[]{new Vec3((double)s.getX() + 0.5, (double)s.getY() + 0.95, (double)s.getZ() + 0.5), Vec3.atCenterOf(s)};
         for (int cx = s.getX() - rad >> 4; cx <= s.getX() + rad >> 4; ++cx) {
             for (int cz = s.getZ() - rad >> 4; cz <= s.getZ() + rad >> 4; ++cz) {
                 long[] ts = rd.targets(cx, cz);
@@ -680,7 +680,7 @@ public final class Macro {
                     int tx = BlockPos.getX((long)t);
                     int ty = BlockPos.getY((long)t);
                     int tz = BlockPos.getZ((long)t);
-                    if (Math.abs(tx - s.getX()) > rad || Math.abs(tz - s.getZ()) > rad || Math.abs(ty - s.getY()) > rad || (eye = new Vec3((double)tx + 0.5, (double)ty + 2.5, (double)tz + 0.5)).distanceToSqr(s.getCenter()) > reach * reach) continue;
+                    if (Math.abs(tx - s.getX()) > rad || Math.abs(tz - s.getZ()) > rad || Math.abs(ty - s.getY()) > rad || (eye = new Vec3((double)tx + 0.5, (double)ty + 2.5, (double)tz + 0.5)).distanceToSqr(Vec3.atCenterOf(s)) > reach * reach) continue;
                     for (Vec3 a : aims) {
                         if (!s.equals((Object)Etherwarp.firstSolid(rd, eye, a.subtract(eye).normalize(), eye.distanceTo(a) + 0.5))) continue;
                         return true;
@@ -1098,7 +1098,7 @@ public final class Macro {
         for (BlockPos s : SpotScanner.SPOTS.keySet()) {
             double hd;
             Long until;
-            if (SpotScanner.BLACKLIST.contains(s) || !SpotScanner.alive(lv, s) || (until = this.scootBlocked.get(s)) != null && until > now || eye.distanceTo(s.getCenter()) <= Config.reach - 0.3 || (hd = Math.hypot((double)s.getX() + 0.5 - p.getX(), (double)s.getZ() + 0.5 - p.getZ())) > Config.scootRange || Math.abs((double)(s.getY() + 1) - p.getY()) > 2.5) continue;
+            if (SpotScanner.BLACKLIST.contains(s) || !SpotScanner.alive(lv, s) || (until = this.scootBlocked.get(s)) != null && until > now || eye.distanceTo(Vec3.atCenterOf(s)) <= Config.reach - 0.3 || (hd = Math.hypot((double)s.getX() + 0.5 - p.getX(), (double)s.getZ() + 0.5 - p.getZ())) > Config.scootRange || Math.abs((double)(s.getY() + 1) - p.getY()) > 2.5) continue;
             if (!this.scootPathSafe(p, s)) {
                 this.scootBlocked.put(s, now + 4000L);
                 continue;
@@ -1237,7 +1237,7 @@ public final class Macro {
     private void nukeNearby(Minecraft mc, LocalPlayer p, long now) {
         int ax;
         ClientLevel lv = mc.level;
-        if (lv == null || mc.gameMode == null || (mc.screen != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.screen))) {
+        if (lv == null || mc.gameMode == null || (mc.gui.screen() != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.gui.screen()))) {
             return;
         }
         for (BlockPos s : new ArrayList<BlockPos>(this.nukeFirst.keySet())) {
@@ -1266,7 +1266,7 @@ public final class Macro {
         double pickD = Double.MAX_VALUE;
         for (BlockPos s : SpotScanner.SPOTS.keySet()) {
             double d;
-            if (SpotScanner.BLACKLIST.contains(s) || (d = eye.distanceToSqr(s.getCenter())) > Config.reach * Config.reach || d >= pickD) continue;
+            if (SpotScanner.BLACKLIST.contains(s) || (d = eye.distanceToSqr(Vec3.atCenterOf(s))) > Config.reach * Config.reach || d >= pickD) continue;
             Long first = this.nukeFirst.get(s);
             if (first != null && now - first > 2000L) {
                 SpotScanner.BLACKLIST.add(s);
@@ -1296,7 +1296,7 @@ public final class Macro {
         this.nukeFirst.putIfAbsent(pick, now);
         this.nukeLast.put(pick, now);
         mc.gameMode.startDestroyBlock(pick, Direction.UP);
-        p.swing(InteractionHand.MAIN_HAND);
+        p.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
         this.lastNukeTick = this.tickCount;
         Chat.log("Nuking spot " + pick.toShortString() + " from " + p.blockPosition().toShortString() + (this.goal != null && pick.equals((Object)this.goal.spot()) ? " (target)" : " (other spot in reach)"));
     }
@@ -1327,17 +1327,17 @@ public final class Macro {
         }
         mc.gameMode.continueDestroyBlock(spot, Direction.UP);
         if (now - this.lastSwing > 200L) {
-            p.swing(InteractionHand.MAIN_HAND);
+            p.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
             this.lastSwing = now;
         }
         this.status = "Breaking spot block";
     }
 
     private static BlockHitResult clickPoint(Level level, LocalPlayer player, Vec3 eye, BlockPos spot) {
-        if (eye.distanceToSqr(spot.getCenter()) > Config.reach * Config.reach) {
+        if (eye.distanceToSqr(Vec3.atCenterOf(spot)) > Config.reach * Config.reach) {
             return null;
         }
-        return new BlockHitResult(spot.getCenter(), Direction.UP, spot, false);
+        return new BlockHitResult(Vec3.atCenterOf(spot), Direction.UP, spot, false);
     }
 
     public WorldCache cache() {

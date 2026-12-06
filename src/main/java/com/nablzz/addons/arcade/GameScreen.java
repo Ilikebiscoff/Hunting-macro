@@ -106,6 +106,6 @@ final class GameScreen extends Screen implements Arcade.Marker {
     @Override
     public void onClose() {
         Scores.submit(game.name(), game.score());
-        Minecraft.getInstance().setScreen(new ArcadeMenu());
+        Minecraft.getInstance().gui.setScreen(new ArcadeMenu());
     }
 }

@@ -130,7 +130,7 @@ public final class ArcadeMenu extends Screen implements Arcade.Marker {
                 if (Ui.in(e.x(), e.y(), x, y, cw, rh)) {
                     Game gm = list().get(i);
                     gm.reset();
-                    Minecraft.getInstance().setScreen(new GameScreen(gm));
+                    Minecraft.getInstance().gui.setScreen(new GameScreen(gm));
                     return true;
                 }
             }
@@ -157,6 +157,6 @@ public final class ArcadeMenu extends Screen implements Arcade.Marker {
     @Override
     public void onClose() {
         Arcade.forget();
-        Minecraft.getInstance().setScreen(null);
+        Minecraft.getInstance().gui.setScreen(null);
     }
 }

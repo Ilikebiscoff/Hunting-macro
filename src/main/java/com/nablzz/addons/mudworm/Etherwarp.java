@@ -133,10 +133,10 @@ public final class Etherwarp {
 
     public static Shot shot(Cells c, Vec3 eye, BlockPos target, double range) {
         Vec3[] aims;
-        if (eye.distanceTo(target.getCenter()) > range || !Etherwarp.validTarget(c, target.getX(), target.getY(), target.getZ())) {
+        if (eye.distanceTo(Vec3.atCenterOf(target)) > range || !Etherwarp.validTarget(c, target.getX(), target.getY(), target.getZ())) {
             return null;
         }
-        for (Vec3 a : aims = new Vec3[]{new Vec3((double)target.getX() + 0.5, (double)target.getY() + 0.97, (double)target.getZ() + 0.5), target.getCenter()}) {
+        for (Vec3 a : aims = new Vec3[]{new Vec3((double)target.getX() + 0.5, (double)target.getY() + 0.97, (double)target.getZ() + 0.5), Vec3.atCenterOf(target)}) {
             float[] ang = Etherwarp.angles(eye, a);
             if (!Etherwarp.robust(c, eye, ang[0], ang[1], target, range)) continue;
             return new Shot(target, ang[0], ang[1]);
@@ -145,7 +145,7 @@ public final class Etherwarp {
     }
 
     public static int reject(Cells c, Vec3 eye, BlockPos target, double range) {
-        if (eye.distanceTo(target.getCenter()) > range) {
+        if (eye.distanceTo(Vec3.atCenterOf(target)) > range) {
             return 1;
         }
         if (!Etherwarp.validTarget(c, target.getX(), target.getY(), target.getZ())) {

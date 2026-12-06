@@ -156,7 +156,7 @@ public class FusionMachine implements Feature {
         lastTick = now;
         if (!running || mc.player == null) return;
 
-        if (!(mc.screen instanceof AbstractContainerScreen<?> cs)) {
+        if (!(mc.gui.screen() instanceof AbstractContainerScreen<?> cs)) {
             stage = "Open the Fusion Box";
             seenMenu = null;
             if (now - armedAt > 120_000 && fusions == 0) {

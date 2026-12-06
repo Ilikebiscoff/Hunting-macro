@@ -28,7 +28,7 @@ public final class ProfitHud {
 
     public static void render(GuiGraphicsExtractor g, DeltaTracker delta, BooleanSupplier running, BooleanSupplier wanted) {
         Minecraft mc = Minecraft.getInstance();
-        if (!enabled || mc.player == null || mc.options.hideGui) return;
+        if (!enabled || mc.player == null || mc.gui.hud.isHidden()) return;
         boolean run = running.getAsBoolean();
         String fs = wanted.getAsBoolean() ? Failsafe.status : null;
         if (!run && fs == null && ProfitTracker.macroMs == 0 && ProfitTracker.glowing == 0) return;

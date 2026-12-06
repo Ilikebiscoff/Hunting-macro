@@ -9,7 +9,6 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * The secret arcade: in the game (macro or not), the arrow keys Up Up Down Down Left Right Left Right (each within 2 s of
@@ -37,17 +36,17 @@ public final class Arcade {
     }
 
     public static void init() {
-        int[] glfw = {GLFW.GLFW_KEY_UP, GLFW.GLFW_KEY_DOWN, GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT};
+        int[] glfw = {InputConstants.KEY_UP, InputConstants.KEY_DOWN, InputConstants.KEY_LEFT, InputConstants.KEY_RIGHT};
         String[] names = {"up", "down", "left", "right"};
         for (int i = 0; i < 4; i++) {
             KEYS[i] = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.nablzzaddons.arcade_" + names[i],
-                    InputConstants.Type.KEYSYM, glfw[i], KeyMapping.Category.MISC));
+                    InputConstants.Type.KEYBOARD, glfw[i], KeyMapping.Category.MISC));
         }
         ClientTickEvents.START_CLIENT_TICK.register(Arcade::tick);
         net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register((dispatcher, ctx) ->
                 dispatcher.register(com.mojang.brigadier.builder.LiteralArgumentBuilder.<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource>literal("arcade").executes(c -> {
                     Minecraft m = Minecraft.getInstance();
-                    m.execute(() -> m.setScreen(new ArcadeMenu())); // after the chat screen has closed
+                    m.execute(() -> m.gui.setScreen(new ArcadeMenu())); // after the chat screen has closed
                     return 1;
                 })));
     }
@@ -64,7 +63,7 @@ public final class Arcade {
     }
 
     private static void track(Minecraft mc) {
-        Screen s = mc.screen;
+        Screen s = mc.gui.screen();
         if (s instanceof GameScreen gs) {
             final Game game = gs.game();
             restore = () -> new GameScreen(game);
@@ -86,7 +85,7 @@ public final class Arcade {
                 } else if (now >= restoreAt) {
                     Screen back = restore.get();
                     restoreAt = 0;
-                    mc.setScreen(back);
+                    mc.gui.setScreen(back);
                 }
             }
         }
@@ -94,7 +93,7 @@ public final class Arcade {
 
     private static void tick(Minecraft mc) {
         track(mc);
-        boolean active = mc.player != null && mc.screen == null;
+        boolean active = mc.player != null && mc.gui.screen() == null;
         for (int k = 0; k < 4; k++) {
             while (KEYS[k].consumeClick()) {
                 if (!active) {
@@ -120,7 +119,7 @@ public final class Arcade {
         if (pos == CODE.length) {
             pos = 0;
             if (anyRunning()) Notify.msg("Arcade opened. Your macro keeps running.");
-            mc.setScreen(new ArcadeMenu());
+            mc.gui.setScreen(new ArcadeMenu());
         }
     }
 }

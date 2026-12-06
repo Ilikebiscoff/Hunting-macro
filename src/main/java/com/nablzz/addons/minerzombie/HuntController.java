@@ -11,6 +11,7 @@ import com.nablzz.addons.mudworm.path.Cell;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -455,7 +456,7 @@ public class HuntController {
 
     /** Called every rendered frame so the camera moves smoothly. */
     public void frame(Minecraft mc) {
-        if (!running || mc.player == null || (mc.screen != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.screen))) return;
+        if (!running || mc.player == null || (mc.gui.screen() != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.gui.screen()))) return;
         aim.frame(mc, mc.player);
     }
 
@@ -521,7 +522,7 @@ public class HuntController {
         if (mc.level != null && mc.player != null && mc.level.getGameTime() % 4 == 0) updateEsp(mc);
         if (!running) return;
         LocalPlayer p = mc.player;
-        if (p == null || mc.level == null || ((mc.screen != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.screen)) && phase != Phase.RESCUE)) {
+        if (p == null || mc.level == null || ((mc.gui.screen() != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.gui.screen())) && phase != Phase.RESCUE)) {
             releaseKeys(mc);
             return;
         }
@@ -627,7 +628,7 @@ public class HuntController {
                 }
         float yaw = p.getYRot();
         if (best != null) {
-            Vec3 c = best.getCenter();
+            Vec3 c = Vec3.atCenterOf(best);
             yaw = (float) (Math.atan2(c.z - p.getZ(), c.x - p.getX()) * 180.0 / Math.PI) - 90f;
         }
         aim.setTarget(yaw, 0f, 900f, 1.2f);
@@ -712,7 +713,7 @@ public class HuntController {
             }
             case 2 -> liftWalk(mc, p, now);
             case 3 -> { // click the Lift Operator until its menu is open
-                if (mc.screen instanceof AbstractContainerScreen<?>) {
+                if (mc.gui.screen() instanceof AbstractContainerScreen<?>) {
                     releaseMovement(mc);
                     Chat.msg("Lift: menu is open.");
                     rescueStep = 4;
@@ -753,7 +754,7 @@ public class HuntController {
                 if ((onIt || aim.settled(p, 6f) || now - rescueAt > 3000) && now - lastLiftClick > 1000) {
                     lastLiftClick = now;
                     mc.gameMode.interact(p, npc, new EntityHitResult(npc), InteractionHand.MAIN_HAND);
-                    p.swing(InteractionHand.MAIN_HAND);
+                    p.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
                     Chat.msg("Lift: clicked the NPC.");
                 }
                 if (now - rescueAt > 30_000) {
@@ -762,7 +763,7 @@ public class HuntController {
                 }
             }
             case 4 -> { // click the diamond
-                if (!(mc.screen instanceof AbstractContainerScreen<?> cs)) {
+                if (!(mc.gui.screen() instanceof AbstractContainerScreen<?> cs)) {
                     rescueStep = 3; // menu closed on us: open it again
                     rescueAt = now;
                     return;
@@ -805,7 +806,7 @@ public class HuntController {
             }
             default -> { // clicked: close the menu and go back to hunting
                 if (now - rescueAt < 800) return;
-                if (mc.screen != null) p.closeContainer();
+                if (mc.gui.screen() != null) p.closeContainer();
                 if (now - rescueAt < 1500) return;
                 Chat.msg("Lift taken - hunting again.");
                 lavaCount = 0;
@@ -890,7 +891,7 @@ public class HuntController {
 
         // reached this hop (but it isn't the goal): don't come back here, pick the next one
         if (hopTarget != null) {
-            Vec3 hc = hopTarget.getCenter();
+            Vec3 hc = Vec3.atCenterOf(hopTarget);
             if (hDist(p.position(), hc) < 3.5 && Math.abs(p.getY() - hopTarget.getY()) < 3.5) {
                 Chat.msg(label + ": reached " + hopTarget.toShortString() + ", " + String.format(Locale.ROOT, "%.0f", dist)
                         + " blocks to go, picking the next spot.");
@@ -1029,14 +1030,14 @@ public class HuntController {
         for (Entity e : all) {
             var n = e.getCustomName();
             if (n == null || !cleanName(n.getString()).toLowerCase(Locale.ROOT).contains(want)) continue;
-            if (e.getType() != EntityType.ARMOR_STAND) return e; // the NPC carries the name itself
+            if (e.getType() != EntityTypes.ARMOR_STAND) return e; // the NPC carries the name itself
             if (tag == null || e.distanceToSqr(p) < tag.distanceToSqr(p)) tag = e;
         }
         if (tag == null) return null;
         Entity best = null;
         double bd = 9.0; // within 3 blocks of the tag
         for (Entity e : all) {
-            if (e == p || e == tag || !(e instanceof LivingEntity) || e.getType() == EntityType.ARMOR_STAND) continue;
+            if (e == p || e == tag || !(e instanceof LivingEntity) || e.getType() == EntityTypes.ARMOR_STAND) continue;
             double d = e.distanceToSqr(tag.position());
             if (d < bd) {
                 bd = d;
@@ -1070,7 +1071,7 @@ public class HuntController {
 
     /** The one rule for "is this a target": used by both the hunter and the ESP so they always agree. */
     private boolean wanted(Entity e, List<Entity> all, String filter) {
-        if (e.getType() != EntityType.ZOMBIE || !e.isAlive() || !inArea(e)) return false;
+        if (e.getType() != EntityTypes.ZOMBIE || !e.isAlive() || !inArea(e)) return false;
         return filter.isEmpty() || nameMatches(e, all, filter);
     }
 
@@ -1107,7 +1108,7 @@ public class HuntController {
         if (own != null && cleanName(own.getString()).toLowerCase(Locale.ROOT).contains(filter)) return true;
         AABB near = zombie.getBoundingBox().inflate(0.9, 2.6, 0.9);
         for (Entity e : all) {
-            if (e.getType() != EntityType.ARMOR_STAND || !near.contains(e.position())) continue;
+            if (e.getType() != EntityTypes.ARMOR_STAND || !near.contains(e.position())) continue;
             var n = e.getCustomName();
             if (n != null && cleanName(n.getString()).toLowerCase(Locale.ROOT).contains(filter)) return true;
         }
@@ -1127,7 +1128,7 @@ public class HuntController {
         double nd = Double.MAX_VALUE;
         for (Entity e : all) {
             types.merge(e.getType().getDescriptionId().replace("entity.minecraft.", ""), 1, Integer::sum);
-            if (e.getType() != EntityType.ZOMBIE) continue;
+            if (e.getType() != EntityTypes.ZOMBIE) continue;
             zombies++;
             if (!e.isAlive()) {
                 dead++;
@@ -1177,12 +1178,12 @@ public class HuntController {
         List<Entity> all = mc.level.getEntities((Entity) null, p.getBoundingBox().inflate(30, 15, 30));
         int z = 0;
         for (Entity e : all) {
-            if (e.getType() == EntityType.ZOMBIE) {
+            if (e.getType() == EntityTypes.ZOMBIE) {
                 z++;
                 var n = e.getCustomName();
                 Chat.msg("zombie id " + e.getId() + " " + String.format("%.1f", e.distanceTo(p)) + "m"
                         + (n != null ? " name=" + cleanName(n.getString()) : ""));
-            } else if (e.getType() == EntityType.ARMOR_STAND && e.getCustomName() != null) {
+            } else if (e.getType() == EntityTypes.ARMOR_STAND && e.getCustomName() != null) {
                 Chat.msg("tag: " + cleanName(e.getCustomName().getString()));
             }
         }
@@ -1462,7 +1463,7 @@ public class HuntController {
         }
         if (onIt) {
             mc.gameMode.attack(p, current);
-            p.swing(InteractionHand.MAIN_HAND);
+            p.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
             tagged.put(current.getId(), now);
             lastHit = current;
             if (hitsDone == 0) hitZombies.add(current);
@@ -1534,11 +1535,11 @@ public class HuntController {
             case 1 -> {
                 if (golden == Golden.USE) {
                     mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
-                    p.swing(InteractionHand.MAIN_HAND);
+                    p.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
                 } else if (current != null && current.isAlive()
                         && p.getEyePosition().distanceTo(centre(current)) <= HIT_DIST + 0.5) {
                     mc.gameMode.attack(p, current);
-                    p.swing(InteractionHand.MAIN_HAND);
+                    p.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
                 }
                 wait = 4 + rand.nextInt(5);
             }
@@ -1633,7 +1634,7 @@ public class HuntController {
         lastUseAt = now;
         if (holeUseStart == 0) holeUseStart = now;
         mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
-        p.swing(InteractionHand.MAIN_HAND);
+        p.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
     }
 
     /**

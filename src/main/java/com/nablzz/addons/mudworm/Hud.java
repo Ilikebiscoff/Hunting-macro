@@ -23,7 +23,7 @@ final class Hud {
     static void render(GuiGraphicsExtractor g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         Macro m = Macro.INSTANCE;
-        if (!Config.hud || mc.player == null || mc.options.hideGui) {
+        if (!Config.hud || mc.player == null || mc.gui.hud.isHidden()) {
             return;
         }
         if (!m.running() && m.totalMs() == 0L) {

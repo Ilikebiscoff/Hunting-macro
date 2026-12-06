@@ -80,7 +80,7 @@ final class Dev {
         }
         b.append("\n== Player ==\n");
         b.append(String.format("pos %.2f %.2f %.2f  block %s  yaw %.2f pitch %.2f\n", p.getX(), p.getY(), p.getZ(), p.blockPosition().toShortString(), Float.valueOf(p.getYRot()), Float.valueOf(p.getXRot())));
-        b.append("onGround ").append(p.onGround()).append("  sneaking(player) ").append(p.isShiftKeyDown()).append("  sneakKeyDown ").append(mc.options.keyShift.isDown()).append("  screen ").append(mc.screen == null ? "none" : mc.screen.getClass().getSimpleName()).append('\n');
+        b.append("onGround ").append(p.onGround()).append("  sneaking(player) ").append(p.isShiftKeyDown()).append("  sneakKeyDown ").append(mc.options.keyShift.isDown()).append("  screen ").append(mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getSimpleName()).append('\n');
         b.append("selected hotbar slot ").append(p.getInventory().getSelectedSlot()).append('\n');
         b.append("sidebar:\n");
         List<String> side = SpotScanner.sidebar(mc);

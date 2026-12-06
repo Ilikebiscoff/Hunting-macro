@@ -14,7 +14,6 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Nablzz Addons: the diamond reserve hunting macro and the glowing mushroom macro in one mod, with one settings
@@ -55,7 +54,7 @@ public class NablzzAddons implements ClientModInitializer {
         com.nablzz.addons.arcade.Arcade.init();
 
         openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.nablzzaddons.open_gui",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, KeyMapping.Category.MISC));
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_RSHIFT, KeyMapping.Category.MISC));
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> Updater.onJoin());
 
         ClientTickEvents.START_CLIENT_TICK.register(mc -> {
@@ -63,11 +62,11 @@ public class NablzzAddons implements ClientModInitializer {
                 if (pendingGui == null) pendingGui = lastModule;
             }
             if (pendingGui != null) {
-                if (mc.screen == null && mc.player != null) {
+                if (mc.gui.screen() == null && mc.player != null) {
                     String m = pendingGui;
                     pendingGui = null;
-                    mc.setScreen(new NablzzScreen(m));
-                } else if (mc.screen != null && !(mc.screen instanceof ChatScreen)) {
+                    mc.gui.setScreen(new NablzzScreen(m));
+                } else if (mc.gui.screen() != null && !(mc.gui.screen() instanceof ChatScreen)) {
                     pendingGui = null; // some other screen is open: ignore
                 }
             }

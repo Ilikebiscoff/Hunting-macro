@@ -175,13 +175,13 @@ public final class Pathfinder {
         Vec3[] aims;
         Vec3 eye = new Vec3((double)x + 0.5, (double)y + 1.5, (double)z + 0.5);
         double r = Config.reach - 0.3;
-        if (eye.distanceToSqr(spot.getCenter()) > r * r) {
+        if (eye.distanceToSqr(Vec3.atCenterOf(spot)) > r * r) {
             return false;
         }
         if (!this.needLos) {
             return true;
         }
-        for (Vec3 a : aims = new Vec3[]{new Vec3((double)spot.getX() + 0.5, (double)spot.getY() + 0.95, (double)spot.getZ() + 0.5), spot.getCenter()}) {
+        for (Vec3 a : aims = new Vec3[]{new Vec3((double)spot.getX() + 0.5, (double)spot.getY() + 0.95, (double)spot.getZ() + 0.5), Vec3.atCenterOf(spot)}) {
             BlockPos hit = Etherwarp.firstSolid(this.c, eye, a.subtract(eye).normalize(), eye.distanceTo(a) + 0.5);
             if (!spot.equals((Object)hit)) continue;
             return true;
@@ -297,7 +297,7 @@ public final class Pathfinder {
 
     public record Goal(BlockPos spot, Vec3 center, double radius) {
         public static Goal spot(BlockPos s) {
-            return new Goal(s, s.getCenter(), Config.reach);
+            return new Goal(s, Vec3.atCenterOf(s), Config.reach);
         }
 
         public static Goal area(Vec3 c, double r) {

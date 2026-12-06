@@ -18,7 +18,7 @@ public final class HuntHud {
 
     public static void render(GuiGraphicsExtractor g, DeltaTracker delta, HuntController c) {
         Minecraft mc = Minecraft.getInstance();
-        if (!Config.hud || mc.player == null || mc.options.hideGui || mc.screen instanceof NablzzScreen) return;
+        if (!Config.hud || mc.player == null || mc.gui.hud.isHidden() || mc.gui.screen() instanceof NablzzScreen) return;
         boolean run = c.isRunning();
         if (!run && Session.runMs == 0 && c.holesPlaced == 0) return; // nothing to show yet
         Ui.alpha = 1f;

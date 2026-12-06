@@ -63,7 +63,7 @@ final class EtherHop {
                     if (d < MIN_STAND || d > AROUND) continue;
                     if (!Etherwarp.validTarget(live, x, y, z)) continue;
                     BlockPos target = new BlockPos(x, y, z);
-                    if (eye.distanceTo(target.getCenter()) > range) continue;
+                    if (eye.distanceTo(Vec3.atCenterOf(target)) > range) continue;
                     if (avoid.contains(target.above().asLong()) || !allowed.test(target.above())) continue;
                     if (hazardNear(live, x, y, z)) continue;
                     spots.add(new Spot(target, d));

@@ -148,7 +148,7 @@ public class MacroController {
 
     /** Called every rendered frame so the camera moves smoothly instead of 20 times a second. */
     public void frame(Minecraft mc) {
-        if (!running || mc.player == null || (mc.screen != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.screen))) return;
+        if (!running || mc.player == null || (mc.gui.screen() != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.gui.screen()))) return;
         aim.frame(mc, mc.player);
     }
 
@@ -193,7 +193,7 @@ public class MacroController {
     public void tick(Minecraft mc) {
         if (!running) return;
         LocalPlayer p = mc.player;
-        if (p == null || mc.level == null || (mc.screen != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.screen))) {
+        if (p == null || mc.level == null || (mc.gui.screen() != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.gui.screen()))) {
             releaseKeys(mc);
             return;
         }
@@ -287,7 +287,7 @@ public class MacroController {
             targetSince = now;
             if (target != null) {
                 // aim somewhere inside the block, not the exact middle
-                targetPoint = target.getCenter().add((rand.nextDouble() - 0.5) * 0.4,
+                targetPoint = Vec3.atCenterOf(target).add((rand.nextDouble() - 0.5) * 0.4,
                         (rand.nextDouble() - 0.5) * 0.4, (rand.nextDouble() - 0.5) * 0.4);
                 aim.retarget();
             }
@@ -312,7 +312,7 @@ public class MacroController {
         double pickD = Double.MAX_VALUE;
         for (BlockPos bp : MushroomTracker.MUSHROOMS.keySet()) {
             if (blacklist.containsKey(bp)) continue;
-            double d = eyes.distanceToSqr(bp.getCenter());
+            double d = eyes.distanceToSqr(Vec3.atCenterOf(bp));
             if (d > NUKE_REACH * NUKE_REACH) continue;
             Long first = nukeFirst.get(bp);
             if (first != null && now - first > MINE_TIMEOUT_MS) { // tried for too long and it's still there
@@ -331,7 +331,7 @@ public class MacroController {
             nukeAttempts.put(pick, now);
             ProfitTracker.onBreakAttempt(pick);
             mc.gameMode.startDestroyBlock(pick, Direction.UP);
-            p.swing(InteractionHand.MAIN_HAND);
+            p.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
         }
         // count and forget the ones that are gone
         nukeFirst.keySet().removeIf(bp -> {
@@ -372,7 +372,7 @@ public class MacroController {
         switch (phase) {
             case TO_SWORD -> {
                 mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
-                p.swing(InteractionHand.MAIN_HAND);
+                p.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
                 wait = 4 + rand.nextInt(5);
                 phase = Phase.USED;
             }
@@ -425,7 +425,7 @@ public class MacroController {
         double bestD = REACH * REACH;
         for (BlockPos bp : MushroomTracker.MUSHROOMS.keySet()) {
             if (blacklist.containsKey(bp)) continue;
-            Vec3 c = bp.getCenter();
+            Vec3 c = Vec3.atCenterOf(bp);
             double d = eyes.distanceToSqr(c);
             if (d > bestD) continue;
             BlockHitResult hit = mc.level.clip(new ClipContext(eyes, c,

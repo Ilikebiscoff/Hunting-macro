@@ -242,7 +242,7 @@ public class Failsafe {
 
     private void reconnectTick(Minecraft mc, long now) {
         if (!kicked || lastServer == null) return;
-        if (!(mc.screen instanceof DisconnectedScreen)) return; // left on purpose: don't reconnect
+        if (!(mc.gui.screen() instanceof DisconnectedScreen)) return; // left on purpose: don't reconnect
         if (reconnects >= MAX_RECONNECTS) {
             status = "Gave up reconnecting";
             return;
@@ -257,7 +257,7 @@ public class Failsafe {
         reconnects++;
         nextReconnect = 0;
         status = "Reconnecting (" + reconnects + "/" + MAX_RECONNECTS + ")";
-        ConnectScreen.startConnecting(mc.screen, mc, ServerAddress.parseString(lastServer.ip), lastServer, false, null);
+        ConnectScreen.startConnecting(mc.gui.screen(), mc, ServerAddress.parseString(lastServer.ip), lastServer, false, null);
     }
 
     // ---- scoreboard --------------------------------------------------------------------------

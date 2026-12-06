@@ -60,14 +60,14 @@ public final class SpotScanner {
     }
 
     public static void onParticle(ClientboundLevelParticlesPacket packet) {
-        if (packet.getParticle().getType() != ParticleTypes.HAPPY_VILLAGER) {
+        if (packet.particle().getType() != ParticleTypes.HAPPY_VILLAGER) {
             return;
         }
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) {
             return;
         }
-        BlockPos pos = BlockPos.containing((double)packet.getX(), (double)(packet.getY() - 1.0), (double)packet.getZ());
+        BlockPos pos = BlockPos.containing((double)packet.x(), (double)(packet.y() - 1.0), (double)packet.z());
         if (SpotScanner.countStrings(level, pos) >= 3) {
             SpotScanner.seen(pos, System.currentTimeMillis());
         }
@@ -119,7 +119,7 @@ public final class SpotScanner {
         while (it.hasNext()) {
             boolean near;
             Spot s = it.next();
-            boolean bl = near = me.distanceTo(s.pos.getCenter()) < 40.0;
+            boolean bl = near = me.distanceTo(Vec3.atCenterOf(s.pos)) < 40.0;
             if (near && now - s.lastSeen > 4000L) {
                 it.remove();
                 continue;
