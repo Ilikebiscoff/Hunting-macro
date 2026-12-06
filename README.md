@@ -1,6 +1,6 @@
 # Nablzz Addons
 
-One client-side Fabric mod (Minecraft Java 26.1.2, Java 25) with two Hypixel SkyBlock macros and one settings screen:
+One client-side Fabric mod (Minecraft Java 26.3, Java 25) with two Hypixel SkyBlock macros and one settings screen:
 
 - **Miner Zombie Hunting**: Diamond Reserve miner zombies (details below)
 - **Mushroom**: glowing mushroom mining with a recorded route, fail-safe (reconnect / rejoin / warp back) and an avoid list
@@ -25,7 +25,7 @@ It then gets its own module in the settings screen, a Start/Stop button and a he
 
 # Miner Zombie Hunting
 
-Client-side Fabric mod (Minecraft Java 26.1.2, Java 25) that hunts the Diamond Reserve miner zombies on
+Client-side Fabric mod (Minecraft Java 26.3, Java 25) that hunts the Diamond Reserve miner zombies on
 Hypixel SkyBlock:
 
 1. pathfinds to the nearest zombie (background A*/Dijkstra planner, speed-scaled path follower, human-like camera)
