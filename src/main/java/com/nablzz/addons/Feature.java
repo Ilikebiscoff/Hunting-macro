@@ -15,6 +15,26 @@ public interface Feature {
     /** Name shown in the settings screen. */
     String name();
 
+    /** One line for the card on the start page. */
+    default String description() {
+        return "";
+    }
+
+    /** SkyBlock island it works on, as the sidebar/tab list names it ("Crystal Hollows"), or "Anywhere". */
+    default String island() {
+        return "Anywhere";
+    }
+
+    /** Group on the start page: "Macros", "Tools" or "Visuals". */
+    default String category() {
+        return "Macros";
+    }
+
+    /** Whether it moves the player, so the movement setting (walk / etherwarp / instant transmission / mix) applies. */
+    default boolean moves() {
+        return false;
+    }
+
     /** Register events, commands and HUD elements (called once at game start). */
     void init();
 

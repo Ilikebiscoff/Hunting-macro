@@ -1,0 +1,7 @@
+classTweaker	v1	official
+accessible	field	net/minecraft/client/multiplayer/ClientPacketListener	serverChunkRadius	I
+accessible	field	net/minecraft/client/gui/components/PlayerTabOverlay	header	Lnet/minecraft/network/chat/Component;
+accessible	field	net/minecraft/client/gui/components/PlayerTabOverlay	footer	Lnet/minecraft/network/chat/Component;
+accessible	class	net/minecraft/client/multiplayer/ClientChunkCache$Storage
+accessible	field	net/minecraft/client/multiplayer/ClientChunkCache	storage	Lnet/minecraft/client/multiplayer/ClientChunkCache$Storage;
+accessible	field	net/minecraft/client/multiplayer/ClientChunkCache$Storage	chunkRadius	I

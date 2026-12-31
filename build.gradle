@@ -6,11 +6,47 @@ version = project.mod_version
 group = 'com.nablzz.addons'
 base.archivesName = project.archives_base_name
 
+repositories {
+    mavenCentral()
+}
+
+loom {
+    // Read access to a few private client fields (Hollows Waypoints).
+    accessWidenerPath = file('src/main/resources/nablzzaddons.classtweaker')
+}
+
+// `gradle runClientGameTest` drives a real client in a throwaway singleplayer world.
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'nablzzaddons-test'
+        enableGameTests = false
+        enableClientGameTests = true
+        eula = true
+    }
+}
+
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     // 26.1 is unobfuscated: no mappings line and plain implementation (no "mod" prefix).
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+    maxHeapSize = '2G'
+    inputs.dir('src/main/java') // NoNetworkSourceTest reads the sources
+    workingDir = projectDir
+}
+
+jar {
+    from('THIRD_PARTY_NOTICES') {
+        into 'assets/nablzzaddons'
+    }
 }
 
 processResources {
@@ -22,6 +58,7 @@ processResources {
 
 tasks.withType(JavaCompile).configureEach {
     options.release = 25
+    options.encoding = 'UTF-8'
 }
 
 java {
