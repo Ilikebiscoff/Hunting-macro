@@ -1,4 +1,4 @@
-package com.nablzz.addons.mushroom.mixin;
+package com.nablzz.addons.mixin;
 
 import com.nablzz.addons.mushroom.ProfitTracker;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;

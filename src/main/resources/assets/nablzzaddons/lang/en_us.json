@@ -4,5 +4,7 @@
   "key.nablzzaddons.arcade_up": "Nablzz Addons: secret code Up",
   "key.nablzzaddons.arcade_down": "Nablzz Addons: secret code Down",
   "key.nablzzaddons.arcade_left": "Nablzz Addons: secret code Left",
-  "key.nablzzaddons.arcade_right": "Nablzz Addons: secret code Right"
+  "key.nablzzaddons.arcade_right": "Nablzz Addons: secret code Right",
+  "key.nablzzaddons.panic": "Panic: stop every macro",
+  "key.flint-macro.toggle": "Flint: start or stop"
 }

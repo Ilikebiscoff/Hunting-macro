@@ -65,6 +65,16 @@ public final class FlipperModule implements Feature {
     }
 
     @Override
+    public String description() {
+        return "Finds crafts and buy / sell orders that make money on the Bazaar.";
+    }
+
+    @Override
+    public String category() {
+        return "Tools";
+    }
+
+    @Override
     public boolean hasRunButton() {
         return false;
     }

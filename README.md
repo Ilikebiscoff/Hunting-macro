@@ -1,32 +1,99 @@
-# Nablzz Addons
+# Nablzz Addons 3.0
 
-One client-side Fabric mod (Minecraft Java 26.3, Java 25) with two Hypixel SkyBlock macros and one settings screen:
+One client-side Fabric mod (Minecraft Java 26.3, Java 25) with macros and tools for Hypixel SkyBlock, and one screen for all of it.
 
-- **Miner Zombie Hunting**: Diamond Reserve miner zombies (details below)
-- **Mushroom**: glowing mushroom mining with a recorded route, fail-safe (reconnect / rejoin / warp back) and an avoid list
+> **Macros are against Hypixel's rules and can get your account banned.** Nothing in this mod changes that. Use at your own risk.
 
-Open the settings screen with **Right Shift** (rebind under Controls > "Nablzz Addons"), `/nablzz`, `/hunt` or `/glowing`.
-Modules along the top, tabs in the sidebar. Only one macro runs at a time (starting one stops the other).
-`/nablzz update` / `/nablzz version` run the updater. All the old commands (`/hunt ...`, `/glowing ...`) still work.
-Settings are saved in `config/huntingmacro_settings.properties`, `config/glowingmushroom_settings.properties` and `config/nablzzaddons.properties`;
-the route and avoid list keep their old files.
+## What is in it
 
-Replaces `hunting-macro-*.jar` and `glowing-mushroom-auto-*.jar`: delete both old jars from `mods/` when installing this one.
+| Feature | Id | Island | What it does |
+| --- | --- | --- | --- |
+| Miner Zombie Hunting | `minerzombie` | Deep Caverns | Hunts miner zombies in the Diamond Reserve (details below) |
+| Glowing Mushrooms | `mushroom` | The Farming Islands | Mines glowing mushrooms along a recorded route |
+| Flint Macro | `flint` | Spider's Den | Mines flint in the Gravel Mines |
+| Galatea Mudworm | `mudworm` | Galatea | Finds mudworm spots and breaks them |
+| Fusion Machine | `fusion` | Anywhere | Repeats the last fusion in the Fusion Box |
+| Book Combiner | `book` | Anywhere | Combines enchanted books at an anvil |
+| Hollows Waypoints | `hollows` | Crystal Hollows | Marks bosses and places where they may spawn; it only shows things |
+| Profit Planner | `planner` | Anywhere | What farmed items and fusions earn at live Bazaar prices |
+| Bazaar Flipper | `flipper` | Anywhere | Crafts and orders that make money on the Bazaar |
+| Statistics | `stats` | Anywhere | Every run of every macro |
+| Avoid list | `avoid` | Anywhere | Players you do not want to share a lobby with |
+| Safety | `safety` | Anywhere | The safety section of all macros |
+
+## Install
+
+1. Put `nablzz-addons-<version>.jar` in your `mods` folder, next to Fabric API for 26.3.
+2. **Remove these jars from `mods`; they are part of this mod now:** `flint-macro-*.jar`, `book-combiner-*.jar`, `hollows-waypoints-*.jar`.
+   The game does not start while one of them is still there. Very old `hunting-macro-*.jar` and `glowing-mushroom-auto-*.jar` have to go too.
+
+Your settings carry over: every feature keeps its own files in `config/`.
+
+## The screen
+
+**Right Shift** (change it in Options > Controls > Key Binds) or `/nablzz` opens the start page:
+
+- **Group by** Islands or Categories. Click a group to fold it up; the mod remembers it. The island you are on is at the top and open.
+- Every feature is a card: a green dot is running, a red dot is stopped. Start or stop it there; the gear or the card itself opens its settings.
+- **Search:** just type. It finds features and single settings; a click on a setting jumps to it. Enter takes the first result, Esc clears the search.
+
+The bar on the left goes to every feature and to General (overview, colours, report, updates). A running macro waits while the screen is open.
+
+| Command | |
+| --- | --- |
+| `/nablzz` | Start page |
+| `/nablzz <id>` | Settings of a feature |
+| `/nablzz <id> start`, `/nablzz <id> stop` | For features with a Start button |
+| `/nablzz stop` | Stops every macro |
+| `/nablzz panic` | Stops every macro and lets go of all keys |
+| `/nablzz report` | Copies a report for finding problems |
+| `/nablzz version`, `/nablzz update [check]` | Updates |
+| `/nablzz help` | This list |
+
+The commands of the features still work: `/hunt`, `/glowing`, `/flint`, `/mudworm`, `/fusion`, `/book`, `/profit`. Only one macro runs at a time: starting one stops the other. Waypoints stay on.
+
+## Safety (all macros)
+
+One section for every macro, in place of the separate settings each one had. When something unexpected happens, **all macros stop** and you get a line in chat, a sound and a banner. It never answers, moves or reacts for you.
+
+- **Detections**, each with its own switch: teleported, camera turned, hotbar slot changed, menu opened, world changed, low health, died, inventory full, disconnected, your name in chat, a player from your avoid list, a macro that gives up. World changed and died are off by default, because the macros find their way back themselves.
+- **Sensitivity:** distance of a teleport, size of a camera turn, health limit.
+- **Panic key** (P by default): stops everything and lets go of all keys. It does not work while you type; on the start page letters go to the search. General > Overview has a button for it.
+- **Reconnect:** joins again after a plain lost connection and starts the macro that was running. Never after a kick or a ban.
+
+## Movement (every macro that moves)
+
+Miner Zombie Hunting, Glowing Mushrooms, Flint and Galatea Mudworm each have a **Movement** section with the same choice:
+
+| Move by | |
+| --- | --- |
+| Walk | Never teleports. Default for Glowing Mushrooms and Flint |
+| Etherwarp | Etherwarps where it can. Default for Miner Zombie Hunting and Galatea Mudworm |
+| Instant Transmission | Short teleports in the direction of the way |
+| Mix of all | Picks between them |
+
+Teleports need an Aspect of the Void or Aspect of the End in the hotbar. Where one is not possible (no item, no mana, no clear line, too close) the macro walks.
 
 ## Adding a new feature
 
-1. Make a package `com.nablzz.addons.<name>` with a class that `implements Feature` (see `Feature.java`): id, name, `init()` (events, commands, HUD), start/stop/isRunning/status, `saveSettings()` and `buildScreen(ui)`.
-2. `buildScreen` describes the tabs with the `NablzzScreen.Builder`: `ui.tab(..)`, `ui.section(..)`, then `ui.toggle / text / islider / dslider / choice / nums / button / confirmButton / info / bar / note / add / hero / tiles`.
+1. Make a package `com.nablzz.addons.<name>` with a class that `implements Feature` (see `Feature.java`): id, name, description, island, category, `init()` (events, commands, HUD), start/stop/isRunning/status, `saveSettings()` and `buildScreen(ui)`.
+2. `buildScreen` describes the tabs with the `NablzzScreen.Builder`: `ui.tab(..)`, `ui.section(..)`, then `ui.toggle / text / islider / dslider / choice / nums / button / confirmButton / info / bar / note / add / hero / tiles / table`.
 3. Register it in `NablzzAddons.onInitializeClient()` with `Features.register(new MyFeature())`.
 
-It then gets its own module in the settings screen, a Start/Stop button and a header dot, and starting it stops any other running feature (call `Features.starting("<id>", mc)` at the top of its start). `/nablzz stop` and the General tab's "Stop everything" stop all features.
+It then has its card, its page, `/nablzz <id>` and its settings in the search. A macro also:
+- calls `Features.starting("<id>", mc)` at the top of its start (stops the other macros);
+- calls `Safety.expectTeleport(ms)` before a warp or lobby command, `Safety.expectScreen(ms)` before it opens a menu, and `Safety.trigger(Event.MACRO_PROBLEM, reason)` when it gives up;
+- if it moves: overrides `moves()`, sets its default with `Movement.defaultMode(..)`, shows `Movement.addSection(ui, id)` and asks a `Mover` every tick before it steers.
+
+## Build
+
+GitHub Actions builds the jar on every push. Release branches write the `latest-build` prerelease, which the updater reads; other branches write `preview`.
 
 ---
 
 # Miner Zombie Hunting
 
-Client-side Fabric mod (Minecraft Java 26.3, Java 25) that hunts the Diamond Reserve miner zombies on
-Hypixel SkyBlock:
+Hunts the Diamond Reserve miner zombies on Hypixel SkyBlock:
 
 1. pathfinds to the nearest zombie (background A*/Dijkstra planner, speed-scaled path follower, human-like camera)
 2. hits it **twice** with the prime hunt axe (3 ticks apart; `/hunt hits <n>`)
@@ -61,10 +128,7 @@ Lava caves: cells right beside lava are no longer forbidden for the pathfinder (
 Each zombie gets 2 hits (`/hunt hits <n> [gapTicks]`), then the black hole.
 
 ## Updating
-On joining a world the mod checks the `latest-build` release and tells you if a newer jar exists. `/hunt update` downloads it into your mods folder (SHA-256 checked against the release) and the old jar is removed when the game closes; restart the game to run the new code. `/hunt version` shows what you have. If the old jar is still in the mods folder after closing, delete it by hand.
-
-## Build
-GitHub Actions builds the jar on every push (artifact + `latest-build` prerelease).
+On joining a world the mod checks the `latest-build` release and tells you if a newer jar exists. `/nablzz update` (or `/hunt update`) downloads it into your mods folder (SHA-256 checked against the release) and the old jar is removed when the game closes; restart the game to run the new code. `/nablzz version` shows what you have. If the old jar is still in the mods folder after closing, delete it by hand.
 
 ## Caveats
 - **Macros are against Hypixel's rules and can get your account banned. Use at your own risk.**

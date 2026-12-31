@@ -32,7 +32,7 @@ import java.util.zip.ZipFile;
 
 /**
  * Semi-automatic updater. Looks at the {@code latest-build} release of the GitHub repo, tells you in chat when
- * a newer jar exists, and {@code /hunt update} downloads it into the mods folder (hash-checked against the
+ * a newer jar exists, and {@code /nablzz update} downloads it into the mods folder (hash-checked against the
  * release digest). The old jar is removed when the game closes, so the next launch runs the new code.
  * Nothing downloaded is ever executed here.
  */
@@ -113,7 +113,7 @@ public final class Updater {
 
     public static String versionInfo() {
         Latest l = latest;
-        return "Installed: " + currentVersion() + (l == null ? " (latest not checked yet: /hunt update check)"
+        return "Installed: " + currentVersion() + (l == null ? " (latest not checked yet: /nablzz update check)"
                 : ", latest build: " + l.name());
     }
 
@@ -133,7 +133,7 @@ public final class Updater {
             return;
         }
         if (!download) {
-            say("Update available: " + l.name() + " (you have " + currentVersion() + "). Run /hunt update to download it.");
+            say("Update available: " + l.name() + " (you have " + currentVersion() + "). Run /nablzz update to download it.");
             return;
         }
         say("Downloading " + l.name() + " ...");

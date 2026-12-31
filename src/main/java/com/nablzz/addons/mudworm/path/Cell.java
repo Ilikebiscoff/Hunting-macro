@@ -28,9 +28,16 @@ public final class Cell {
     public static final int HAZARD = 256;
     public static final int SLOW = 512;
     public static final int BREAKABLE = 1024;
+    /** Height of the collision top in 1/16 (at most 1.5), kept in the five highest bits. */
+    private static final int TOP_SHIFT = 11;
     public static final short SKY = 7;
 
     private Cell() {
+    }
+
+    /** Height of the collision top inside the cell, 0..1.5. */
+    public static double top(short f) {
+        return (f >> TOP_SHIFT & 0x1F) / 16.0;
     }
 
     public static short classify(Level level, BlockPos pos, BlockState s) {
@@ -54,6 +61,7 @@ public final class Cell {
         if (coll) {
             f |= 0x10;
             double top = shape.max(Direction.Axis.Y);
+            f |= (int)Math.round(Math.max(0.0, Math.min(1.5, top)) * 16.0) << TOP_SHIFT;
             if (top <= 0.6) {
                 f |= 0x20;
             } else if (top > 1.0) {
@@ -66,7 +74,7 @@ public final class Cell {
         if (b == Blocks.AZALEA_LEAVES || b == Blocks.FLOWERING_AZALEA_LEAVES) {
             f |= 0x400;
         }
-        if (b == Blocks.SOUL_SAND || b == Blocks.HONEY_BLOCK || b == Blocks.MUD) {
+        if (b == Blocks.SOUL_SAND || b == Blocks.HONEY_BLOCK) {
             f |= 0x200;
         }
         if (!(coll || wet || s.hasBlockEntity() || b instanceof BasePressurePlateBlock || b instanceof TripWireBlock || b instanceof ButtonBlock)) {

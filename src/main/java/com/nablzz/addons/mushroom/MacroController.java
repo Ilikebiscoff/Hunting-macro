@@ -15,8 +15,12 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import com.nablzz.addons.movement.MoveMode;
+import com.nablzz.addons.movement.Movement;
+import com.nablzz.addons.movement.Mover;
 import com.nablzz.addons.mushroom.pathing.Planner;
 import com.nablzz.addons.mushroom.pathing.WalkCache;
+import com.nablzz.addons.safety.Safety;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -36,6 +40,8 @@ import java.util.regex.Pattern;
  * golden sword's speed ability when speed is below 400.
  */
 public class MacroController {
+    /** Id of this macro for the movement setting. */
+    static final String ID = "mushroom";
     private static final double REACH = 4.4;
     private static final double ARRIVE_DIST = 1.2;
     /** How far ahead along the route the camera aims while walking (pure-pursuit "carrot"). */
@@ -68,6 +74,16 @@ public class MacroController {
     private final WalkCache cache;
     private final Planner planner = new Planner();
     private final HumanAim aim = new HumanAim();
+    /** Teleports along the path (every movement mode except "Walk"). */
+    private final Mover mover = new Mover(ID);
+    /** The mover has the camera, hotbar and keys (until it says WALK again). */
+    private boolean moverBusy, moverTicked;
+    private Cursor moverCursor;
+    private Object moverLevel;
+    /** Teleported away from the path: stand still until the new plan is there (at most until this moment). */
+    private long waitPlanUntil;
+    /** On the patrol loop only the next points up to this path length count as "ahead", so no part is skipped. */
+    private static final double PATROL_AHEAD = 40.0;
 
     /** A list of points being walked, with progress. */
     private static final class Cursor {
@@ -149,6 +165,7 @@ public class MacroController {
     /** Called every rendered frame so the camera moves smoothly instead of 20 times a second. */
     public void frame(Minecraft mc) {
         if (!running || mc.player == null || (mc.gui.screen() != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.gui.screen()))) return;
+        if (moverBusy) return; // the mover turns the camera
         aim.frame(mc, mc.player);
     }
 
@@ -177,6 +194,7 @@ public class MacroController {
         wdCursor = null;
         anchor = null;
         warpPauseUntil = 0;
+        waitPlanUntil = 0;
         stuckTicks = 0;
         phase = Phase.NONE;
         aim.reset();
@@ -187,13 +205,113 @@ public class MacroController {
 
     public void stop(Minecraft mc) {
         running = false;
+        cancelMover(mc);
         releaseKeys(mc);
+    }
+
+    // ---- teleports along the path ----------------------------------------------------------
+
+    private void cancelMover(Minecraft mc) {
+        if (!moverBusy) return;
+        moverBusy = false;
+        mover.cancel(mc);
+        aim.reset();
+        if (mc.player != null) aim.setTarget(mc.player.getYRot(), mc.player.getXRot(), WALK_TURN_SPEED, 1.0f);
+    }
+
+    /** Not during the golden sword sequence (it needs the hotbar) or while backing off an obstacle. */
+    private boolean canTeleport() {
+        return Movement.mode(ID) != MoveMode.WALK && phase == Phase.NONE && recoverTicks == 0;
+    }
+
+    /** One tick of the mover along {@code c}. True = this tick belongs to it, touch nothing. */
+    private boolean moverStep(Minecraft mc, LocalPlayer p, Cursor c, long now) {
+        if (moverTicked) return false; // it already said WALK this tick
+        moverTicked = true;
+        Mover.Result r = mover.tick(mc, p, ahead(c), feet -> landingOk(mc, feet));
+        if (r == Mover.Result.WALK) {
+            if (moverBusy) { // it is done: start again from where the camera is now
+                moverBusy = false;
+                aim.reset();
+                aim.setTarget(p.getYRot(), p.getXRot(), WALK_TURN_SPEED, 1.0f);
+            }
+            return false;
+        }
+        moverBusy = true;
+        moverCursor = c;
+        // standing still on purpose: the stuck checks start over
+        anchor = null;
+        goalStand = null;
+        wdCursor = null;
+        spinCursor = null;
+        arrivedAt = 0;
+        if (r == Mover.Result.MOVED) afterTeleport(p, c, now);
+        return true;
+    }
+
+    /** The points still to be walked. */
+    private static List<Vec3> ahead(Cursor c) {
+        if (c == null || c.idx < 0 || c.idx >= c.pts.size()) return List.of();
+        int n = c.pts.size();
+        if (!c.loop) return c.pts.subList(c.idx, n);
+        List<Vec3> out = new ArrayList<>();
+        double len = 0;
+        for (int k = 0; k < (n + 1) / 2; k++) {
+            Vec3 v = c.pts.get((c.idx + k) % n);
+            if (k > 0) len += out.get(k - 1).distanceTo(v);
+            if (k > 0 && len > PATROL_AHEAD) break;
+            out.add(v);
+        }
+        return out;
+    }
+
+    /** No landing in or above water or lava (water means /warp glowing). */
+    private static boolean landingOk(Minecraft mc, BlockPos feet) {
+        for (int d = 0; d <= 4; d++) {
+            BlockPos b = feet.below(d);
+            if (!mc.level.getFluidState(b).isEmpty()) return false;
+            if (d > 0 && isSolid(mc, b)) return true;
+        }
+        return true;
+    }
+
+    /** Continue from the nearest place on the route or path; landed away from the path = plan a new one. */
+    private void afterTeleport(LocalPlayer p, Cursor c, long now) {
+        Vec3 pos = p.position();
+        if (c != null && c.loop) {
+            List<Vec3> next = ahead(c);
+            int best = 0;
+            for (int i = 1; i < next.size(); i++)
+                if (next.get(i).distanceToSqr(pos) < next.get(best).distanceToSqr(pos)) best = i;
+            c.idx = (c.idx + best) % c.pts.size();
+        }
+        planner.poll(); // a plan made from the old spot
+        planDirty = true;
+        lastPlanRequest = 0;
+        if (leg == null || leg.path().isEmpty()) return;
+        beginLeg(leg, p);
+        Vec3 a = legCursor.pts.get(legCursor.idx), b = legCursor.pts.get(Math.max(0, legCursor.idx - 1));
+        if (Math.min(a.distanceTo(pos), b.distanceTo(pos)) > 3.0) {
+            leg = null;
+            legCursor = null;
+            waitPlanUntil = now + 1500;
+        }
+    }
+
+    /** What the mover is doing, or "". */
+    public String moverStatus() {
+        return moverBusy ? mover.status() : "";
     }
 
     public void tick(Minecraft mc) {
         if (!running) return;
+        if (mc.level != moverLevel) { // new lobby
+            cancelMover(mc);
+            moverLevel = mc.level;
+        }
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null || (mc.gui.screen() != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.gui.screen()))) {
+            cancelMover(mc);
             releaseKeys(mc);
             return;
         }
@@ -208,6 +326,8 @@ public class MacroController {
             return;
         }
         moving = false;
+        moverTicked = false;
+        if (moverBusy && moverStep(mc, p, moverCursor, now)) return; // finish the teleport first
         tickInner(mc, p, now);
         warpCheck(mc, p, now);
     }
@@ -239,7 +359,9 @@ public class MacroController {
     private void doWarp(Minecraft mc, LocalPlayer p, long now, String why) {
         lastWarp = now;
         Chat.msg(why + " - /warp glowing");
+        cancelMover(mc);
         releaseKeys(mc);
+        Safety.expectTeleport(15_000);
         p.connection.sendCommand("warp glowing");
         warpPauseUntil = now + WARP_PAUSE_MS;
         leg = nextLeg = null;
@@ -453,7 +575,7 @@ public class MacroController {
 
     private void navigate(Minecraft mc, LocalPlayer p, long now) {
         if (!pathMode) {
-            patrol(mc, p);
+            patrol(mc, p, now);
             return;
         }
 
@@ -477,6 +599,12 @@ public class MacroController {
         }
 
         if (leg == null) {
+            if (now < waitPlanUntil) { // just teleported: the new plan is on its way
+                mc.options.keyUp.setDown(false);
+                mc.options.keySprint.setDown(false);
+                mc.options.keyJump.setDown(false);
+                return;
+            }
             // nothing to walk to or break (nothing known, or all of it unreachable) for N seconds
             if (noMushroomWarpMs > 0) {
                 if (noMushSince == 0) noMushSince = now;
@@ -487,13 +615,14 @@ public class MacroController {
             } else {
                 noMushSince = 0;
             }
-            patrol(mc, p);
+            patrol(mc, p, now);
             return;
         }
         noMushSince = 0;
         routeCursor = null; // re-pick the nearest waypoint next time we patrol
 
         validateLeg(p, now);
+        if (canTeleport() && moverStep(mc, p, legCursor, now)) return;
         Follow r = follow(mc, p, legCursor);
         if (r == Follow.ARRIVED) {
             if (arrivedAt == 0) arrivedAt = now;
@@ -547,6 +676,7 @@ public class MacroController {
     }
 
     private void accept(Planner.Plan plan, LocalPlayer p) {
+        waitPlanUntil = 0;
         if (plan.legs().isEmpty()) {
             if (leg != null && !alive(leg)) leg = null;
             nextLeg = null;
@@ -586,7 +716,7 @@ public class MacroController {
     }
 
     /** Walks the recorded route in a loop; idles if there is none. */
-    private void patrol(Minecraft mc, LocalPlayer p) {
+    private void patrol(Minecraft mc, LocalPlayer p, long now) {
         if (route.size() == 0) {
             mc.options.keyUp.setDown(false);
             mc.options.keySprint.setDown(false);
@@ -605,6 +735,7 @@ public class MacroController {
             }
         }
         waypoint = routeCursor.idx;
+        if (canTeleport() && moverStep(mc, p, routeCursor, now)) return;
         follow(mc, p, routeCursor); // stuck -> backs off and retries; 6 s without progress -> warp
     }
 

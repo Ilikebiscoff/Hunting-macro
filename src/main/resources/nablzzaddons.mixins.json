@@ -1,7 +1,7 @@
 {
   "required": true,
-  "package": "com.nablzz.addons.mushroom.mixin",
+  "package": "com.nablzz.addons.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["ClientPacketListenerMixin", "MultiPlayerGameModeMixin"],
+  "client": ["ClientPacketListenerMixin", "KeyMappingMixin", "MultiPlayerGameModeMixin", "ScreenMixin"],
   "injectors": { "defaultRequire": 1 }
 }

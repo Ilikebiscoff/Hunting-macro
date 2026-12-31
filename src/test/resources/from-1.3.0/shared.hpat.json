@@ -1,0 +1,285 @@
+{
+  "format": "hollows-patterns-share",
+  "version": 1,
+  "patterns": [
+    {
+      "name": "Key Guardian tower (guess, UNCALIBRATED)",
+      "label": "Key Guardian?",
+      "color": "#55FF55",
+      "groups": [
+        {
+          "blocks": [
+            "minecraft:granite",
+            "minecraft:granite_stairs",
+            "minecraft:granite_slab",
+            "minecraft:granite_wall",
+            "minecraft:polished_granite",
+            "minecraft:polished_granite_stairs",
+            "minecraft:polished_granite_slab"
+          ],
+          "minCount": 40,
+          "grows": true
+        },
+        {
+          "blocks": [
+            "minecraft:jungle_planks",
+            "minecraft:jungle_stairs",
+            "minecraft:jungle_slab",
+            "minecraft:jungle_fence"
+          ],
+          "minCount": 4,
+          "grows": true
+        },
+        {
+          "blocks": [
+            "minecraft:vine",
+            "minecraft:cave_vines",
+            "minecraft:cave_vines_plant",
+            "minecraft:jungle_leaves",
+            "minecraft:oak_leaves",
+            "minecraft:azalea_leaves",
+            "minecraft:flowering_azalea_leaves",
+            "minecraft:amethyst_block",
+            "minecraft:budding_amethyst",
+            "minecraft:amethyst_cluster"
+          ],
+          "minCount": 4,
+          "grows": false
+        }
+      ],
+      "gap": 1,
+      "mustNot": [],
+      "minBlocks": 60,
+      "maxBlocks": 0,
+      "maxExtent": 64,
+      "minY": 31,
+      "maxY": 188,
+      "area": "Jungle",
+      "sequence": []
+    },
+    {
+      "name": "Corleone room (guess, UNCALIBRATED)",
+      "label": "Corleone?",
+      "color": "#FF5555",
+      "groups": [
+        {
+          "blocks": [
+            "minecraft:stone_bricks",
+            "minecraft:stone_brick_stairs",
+            "minecraft:stone_brick_slab",
+            "minecraft:stone_brick_wall",
+            "minecraft:cracked_stone_bricks",
+            "minecraft:mossy_stone_bricks",
+            "minecraft:chiseled_stone_bricks"
+          ],
+          "minCount": 30,
+          "grows": true
+        },
+        {
+          "blocks": [
+            "minecraft:dark_oak_planks",
+            "minecraft:dark_oak_stairs",
+            "minecraft:dark_oak_slab",
+            "minecraft:dark_oak_fence",
+            "minecraft:spruce_planks",
+            "minecraft:spruce_stairs",
+            "minecraft:spruce_slab",
+            "minecraft:spruce_fence",
+            "minecraft:oak_planks",
+            "minecraft:oak_stairs",
+            "minecraft:oak_slab",
+            "minecraft:oak_fence"
+          ],
+          "minCount": 6,
+          "grows": true
+        },
+        {
+          "blocks": [
+            "minecraft:water",
+            "minecraft:seagrass",
+            "minecraft:tall_seagrass",
+            "minecraft:kelp",
+            "minecraft:kelp_plant",
+            "minecraft:lily_pad",
+            "minecraft:clay"
+          ],
+          "minCount": 8,
+          "grows": false
+        }
+      ],
+      "gap": 1,
+      "mustNot": [],
+      "minBlocks": 50,
+      "maxBlocks": 0,
+      "maxExtent": 64,
+      "minY": 31,
+      "maxY": 188,
+      "area": "Mithril Deposits",
+      "sequence": []
+    },
+    {
+      "name": "Succession 1",
+      "label": "Succession 1",
+      "color": "#55FFFF",
+      "groups": [
+        {
+          "blocks": [
+            "minecraft:copper_block",
+            "minecraft:cut_copper"
+          ],
+          "minCount": 2,
+          "grows": true
+        },
+        {
+          "blocks": [
+            "minecraft:lapis_block"
+          ],
+          "minCount": 1,
+          "grows": true
+        }
+      ],
+      "gap": 0,
+      "mustNot": [],
+      "minBlocks": 3,
+      "maxBlocks": 0,
+      "maxExtent": 48,
+      "minY": 31,
+      "maxY": 188,
+      "area": "",
+      "sequence": [
+        1,
+        2,
+        1
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "block": "minecraft:cut_copper",
+      "count": 6,
+      "patterns": [
+        "Succession 1"
+      ],
+      "areas": [
+        "Jungle"
+      ]
+    },
+    {
+      "block": "minecraft:copper_block",
+      "count": 4,
+      "patterns": [
+        "Succession 1"
+      ],
+      "areas": [
+        "Jungle"
+      ]
+    },
+    {
+      "block": "minecraft:lapis_block",
+      "count": 4,
+      "patterns": [
+        "Succession 1"
+      ],
+      "areas": [
+        "Jungle"
+      ]
+    },
+    {
+      "block": "minecraft:gold_block",
+      "count": 2,
+      "patterns": [
+        "Gold wall"
+      ],
+      "areas": [
+        "Jungle"
+      ]
+    },
+    {
+      "block": "minecraft:stone_bricks",
+      "count": 2,
+      "patterns": [
+        "Corleone room (guess, UNCALIBRATED)"
+      ],
+      "areas": [
+        "Mithril Deposits"
+      ]
+    },
+    {
+      "block": "minecraft:water",
+      "count": 2,
+      "patterns": [
+        "Corleone room (guess, UNCALIBRATED)"
+      ],
+      "areas": [
+        "Mithril Deposits"
+      ]
+    },
+    {
+      "block": "minecraft:dark_oak_planks",
+      "count": 1,
+      "patterns": [
+        "Corleone room (guess, UNCALIBRATED)"
+      ],
+      "areas": [
+        "Mithril Deposits"
+      ]
+    },
+    {
+      "block": "minecraft:glass",
+      "count": 1,
+      "patterns": [
+        "Key Guardian tower (guess, UNCALIBRATED)"
+      ],
+      "areas": [
+        "Jungle"
+      ]
+    },
+    {
+      "block": "minecraft:jungle_leaves",
+      "count": 1,
+      "patterns": [
+        "Key Guardian tower (guess, UNCALIBRATED)"
+      ],
+      "areas": [
+        "Jungle"
+      ]
+    },
+    {
+      "block": "minecraft:jungle_planks",
+      "count": 1,
+      "patterns": [
+        "Key Guardian tower (guess, UNCALIBRATED)"
+      ],
+      "areas": [
+        "Jungle"
+      ]
+    },
+    {
+      "block": "minecraft:oak_planks",
+      "count": 1,
+      "patterns": [
+        "Corleone room (guess, UNCALIBRATED)"
+      ],
+      "areas": [
+        "Mithril Deposits"
+      ]
+    },
+    {
+      "block": "minecraft:polished_granite",
+      "count": 1,
+      "patterns": [
+        "Key Guardian tower (guess, UNCALIBRATED)"
+      ],
+      "areas": [
+        "Jungle"
+      ]
+    }
+  ],
+  "settings": {
+    "throughWalls": true,
+    "distance": 400,
+    "maxPerPattern": 20,
+    "rescanSeconds": 10,
+    "roles": 4
+  }
+}

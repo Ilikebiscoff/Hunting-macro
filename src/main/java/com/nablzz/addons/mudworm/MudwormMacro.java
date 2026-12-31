@@ -4,6 +4,8 @@ import com.nablzz.addons.Feature;
 import com.nablzz.addons.NablzzAddons;
 import com.nablzz.addons.NablzzScreen;
 import com.nablzz.addons.Ui;
+import com.nablzz.addons.movement.MoveMode;
+import com.nablzz.addons.movement.Movement;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.brigadier.arguments.ArgumentType;
@@ -47,6 +49,7 @@ public final class MudwormMacro implements Feature {
     @Override
     public void init() {
         Config.load();
+        Movement.defaultMode(id(), MoveMode.ETHERWARP);
         SpotScanner.loadSites();
         KeyMapping toggle = KeyMappingHelper.registerKeyMapping((KeyMapping)new KeyMapping("key.nablzzaddons.mudworm_toggle", InputConstants.Type.KEYBOARD, 75, KeyMapping.Category.MISC));
         ClientTickEvents.START_CLIENT_TICK.register(mc -> {
@@ -61,7 +64,7 @@ public final class MudwormMacro implements Feature {
         HudElementRegistry.addLast((Identifier)Identifier.fromNamespaceAndPath((String)"mudwormmacro", (String)"status"), Hud::render);
         LevelRenderEvents.BEFORE_GIZMOS.register(context -> {
             Minecraft mc = Minecraft.getInstance();
-            if (M.running() && mc.player != null && (mc.gui.screen() == null || com.nablzz.addons.arcade.Arcade.isArcade(mc.gui.screen()))) {
+            if (M.running() && !M.teleporting() && mc.player != null && (mc.gui.screen() == null || com.nablzz.addons.arcade.Arcade.isArcade(mc.gui.screen()))) {
                 MudwormMacro.M.aim.frame(mc, mc.player);
             }
             if (Config.esp) {
@@ -134,8 +137,8 @@ public final class MudwormMacro implements Feature {
                 return 1;
             })));
             root.then(MudwormMacro.lit("failsafe").executes(c -> {
-                Config.stopOnForeignTeleport = !Config.stopOnForeignTeleport;
-                return MudwormMacro.flag("Stop when teleported by something else", Config.stopOnForeignTeleport);
+                Chat.msg("This moved to the Safety section, for all macros: /nablzz safety");
+                return 1;
             }));
             root.then(MudwormMacro.lit("range").then(RequiredArgumentBuilder.argument((String)"blocks", (ArgumentType)IntegerArgumentType.integer((int)10, (int)61)).executes(c -> {
                 Config.baseRange = IntegerArgumentType.getInteger((CommandContext)c, (String)"blocks");
@@ -344,7 +347,7 @@ public final class MudwormMacro implements Feature {
     }
 
     private static int help() {
-        for (String s : List.of("/mudworm start | stop | toggle (key K)", "/mudworm gui (opens the settings) | status | spots | stats (opens the statistics screen) | reset (zero the status panel) | dev (copies a diagnostic report)", "/mudworm esp | hud | debug | strict | failsafe", "/mudworm stuckwarp | stuckcmd <command> | stucktime <seconds>", "/mudworm range <10-61> | ethercost <blocks>", "/mudworm area marsh | area here <radius>", "/mudworm canyon on|off|here <radius>|cmd <stuck command>  (zone: on = Torrhus Canyon, off = Galatea; each has its own swap / hub commands and patrol box)", "/mudworm axe (takes the item in your hand) | axe off | axe name <text>  (use an axe for mining spots)", "/mudworm minspots <n> | refreshcooldown <seconds>  (fewer than n spots in the lobby: swap lobby, 0 = off)", "/mudworm hub <n>  (after n lobby refreshes in a row without a spot do the hub routine of the active zone, 0 = never; the other counts are in the Lobby tab)", "/mudworm maxdist <blocks>  (spots farther than this are never targeted, default 120)", "/mudworm scoottime <seconds> | scoot <blocks>  (walk to spots this close with WASD, 0 = off)", "/mudworm hopdelay <ms>  (extra wait before each teleport, default 250)", "/mudworm yband <below> <above>  (how far hops may stray up/down from the way to the spot)", "/mudworm blacklist | blacklist clear", "/mudworm sites clear | reload")) {
+        for (String s : List.of("/mudworm start | stop | toggle (key K)", "/mudworm gui (opens the settings) | status | spots | stats (opens the statistics screen) | reset (zero the status panel) | dev (copies a diagnostic report)", "/mudworm esp | hud | debug | strict", "/mudworm stuckwarp | stuckcmd <command> | stucktime <seconds>", "/mudworm range <10-61> | ethercost <blocks>", "/mudworm area marsh | area here <radius>", "/mudworm canyon on|off|here <radius>|cmd <stuck command>  (zone: on = Torrhus Canyon, off = Galatea; each has its own swap / hub commands and patrol box)", "/mudworm axe (takes the item in your hand) | axe off | axe name <text>  (use an axe for mining spots)", "/mudworm minspots <n> | refreshcooldown <seconds>  (fewer than n spots in the lobby: swap lobby, 0 = off)", "/mudworm hub <n>  (after n lobby refreshes in a row without a spot do the hub routine of the active zone, 0 = never; the other counts are in the Lobby tab)", "/mudworm maxdist <blocks>  (spots farther than this are never targeted, default 120)", "/mudworm scoottime <seconds> | scoot <blocks>  (walk to spots this close with WASD, 0 = off)", "/mudworm hopdelay <ms>  (extra wait before each teleport, default 250)", "/mudworm yband <below> <above>  (how far hops may stray up/down from the way to the spot)", "/mudworm blacklist | blacklist clear", "/mudworm sites clear | reload")) {
             Chat.msg(s);
         }
         return 1;
@@ -376,6 +379,12 @@ public final class MudwormMacro implements Feature {
             }
             prev = at;
         }
+        for (Vec3 at : M.groundPath()) {
+            if (prev != null) {
+                Gizmos.line((Vec3)prev.add(0.0, 0.1, 0.0), (Vec3)at.add(0.0, 0.1, 0.0), (int)-13573889, (float)3.0f).setAlwaysOnTop();
+            }
+            prev = at;
+        }
     }
 
     // ---- Feature (Nablzz Addons) -----------------------------------------------------------------------------
@@ -388,6 +397,21 @@ public final class MudwormMacro implements Feature {
     @Override
     public String name() {
         return "Galatea Mudworm";
+    }
+
+    @Override
+    public String description() {
+        return "Finds mudworm spots, goes there and breaks them.";
+    }
+
+    @Override
+    public String island() {
+        return "Galatea";
+    }
+
+    @Override
+    public boolean moves() {
+        return true;
     }
 
     @Override
@@ -457,7 +481,7 @@ public final class MudwormMacro implements Feature {
         ui.tab("Dashboard", "D");
         ui.section("Overview");
         ui.hero(() -> M.running() ? M.status() + "  -  " + SpotScanner.SPOTS.size() + " spots in sight"
-                : "Press Start (or K in game). Hold an Aspect of the Void with Ether Transmission in the hotbar.", "Galatea mudworm spots");
+                : "Press Start (or K in game). To etherwarp, keep an Aspect of the Void with Ether Transmission in the hotbar.", "Galatea mudworm spots");
         ui.tiles(() -> new String[][]{
                 {"" + M.spotsDone, "Spots done"},
                 {"" + M.floorDrops, "Floor drops"},
@@ -470,6 +494,10 @@ public final class MudwormMacro implements Feature {
         ui.confirmButton("Reset the numbers", "Sets the time, spots done, floor drops, shards and etherwarps (status panel and these tiles) back to zero. Same as /mudworm reset.", "Reset", M::resetStats);
         ui.button("Copy diagnostic report", "Copies what the macro sees (hotbar, spots, terrain, the planner) to the clipboard and saves it in the config folder.", "Copy", false,
                 () -> Dev.run(Minecraft.getInstance()));
+
+        ui.tab("Movement", "M");
+        Movement.addSection(ui, id());
+        ui.note("Etherwarp hops from landing to landing. Walk never teleports. The mix hops where it can and otherwise goes over the ground. A spot that cannot be reached is skipped.");
 
         ui.tab("Etherwarp", "E");
         ui.section("Range and timing");
@@ -562,6 +590,7 @@ public final class MudwormMacro implements Feature {
         ui.button("Forget blacklist", "Clears the spots skipped in this lobby.", "Clear", false, SpotScanner.BLACKLIST::clear);
 
         ui.tab("Safety", "F");
+        ui.note("Stopping on teleports, players, low health and so on is set for all macros in the Safety section.");
         ui.section("Stuck");
         ui.toggle("Warp when stuck", "Run the stuck command of the active zone (Lobby tab) when the macro has not moved for the time below.", () -> Config.unstuckWarp, v -> Config.unstuckWarp = v);
         ui.islider("Stuck after", "Seconds without moving.", 1, 60, () -> Config.stuckSeconds, v -> Config.stuckSeconds = v, " s");
@@ -570,8 +599,6 @@ public final class MudwormMacro implements Feature {
         ui.info("State", "Whether silent aim is on.", () -> Config.blatant ? "ON" : "off", Ui.BAD);
         ui.button("Enable blatant mode", "Opens a mini game: catch 5 shards to unlock it (or use the Override in its top right corner).", "Play", false, MudwormMacro::openBlatantGame);
         ui.button("Turn blatant mode off", "Back to normal aiming.", "Off", false, () -> Config.blatant = false);
-        ui.section("Fail-safe");
-        ui.toggle("Stop when moved by something else", "Stops the macro if you are teleported by anything but its own etherwarp.", () -> Config.stopOnForeignTeleport, v -> Config.stopOnForeignTeleport = v);
 
         ui.tab("Display", "V");
         ui.section("Overlays");

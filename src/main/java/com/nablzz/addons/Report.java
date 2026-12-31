@@ -99,7 +99,8 @@ public final class Report {
 
         section(sb, "Features");
         for (Feature f : Features.all()) {
-            line(sb, f.name() + ": " + (f.isRunning() ? "RUNNING" : "stopped") + " - " + f.status());
+            line(sb, f.name() + ": " + (f.isRunning() ? "RUNNING" : "stopped") + " - " + f.status()
+                    + (f.moves() ? " (movement: " + com.nablzz.addons.movement.Movement.mode(f.id()).label + ")" : ""));
             try {
                 f.report(s -> line(sb, "    " + s));
             } catch (RuntimeException e) {
@@ -121,8 +122,9 @@ public final class Report {
                 hb.append(i + 1).append('=').append(st.isEmpty() ? "-" : clean(st.getHoverName().getString())).append("; ");
             }
             line(sb, hb.toString());
-            var lines = com.nablzz.addons.mushroom.Failsafe.sidebar(mc);
-            line(sb, "scoreboard: " + com.nablzz.addons.mushroom.Failsafe.sidebarTitle(mc));
+            var lines = Island.sidebar(mc);
+            line(sb, "island: " + Island.name() + ", zone: " + Island.zone());
+            line(sb, "scoreboard: " + Island.sidebarTitle(mc));
             if (lines != null) for (String l : lines) line(sb, "    " + l);
         }
 
@@ -137,8 +139,10 @@ public final class Report {
         try (Stream<Path> files = Files.list(cfg)) {
             for (Path f : files.sorted(Comparator.comparing(Path::toString)).toList()) {
                 String n = f.getFileName().toString().toLowerCase(Locale.ROOT);
-                if (!(n.startsWith("nablz") || n.startsWith("huntingmacro") || n.startsWith("glowingmushroom"))) continue;
-                if (n.equals("nablz_report.txt") || n.contains("pathmemory") || n.endsWith("_spots.json")) continue; // big, not useful
+                if (!(n.startsWith("nablz") || n.startsWith("huntingmacro") || n.startsWith("glowingmushroom")
+                        || n.startsWith("flint-macro") || n.startsWith("bookcombiner") || n.startsWith("mudworm-macro"))) continue;
+                if (!Files.isRegularFile(f)) continue;
+                if (n.equals("nablz_report.txt") || n.equals("nablzz_report.txt") || n.contains("pathmemory") || n.endsWith("_spots.json")) continue; // big, not useful
                 String body = Files.readString(f, StandardCharsets.UTF_8);
                 if (n.endsWith(".json")) { // squeeze the JSON files (routes) onto few lines
                     body = body.replaceAll("\\s+", "").replaceAll("(-?\\d+\\.\\d)\\d+", "$1");

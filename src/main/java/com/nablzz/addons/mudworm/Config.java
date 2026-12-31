@@ -22,7 +22,6 @@ public final class Config {
     public static boolean esp = true;
     public static boolean hud = true;
     public static boolean debug = false;
-    public static boolean stopOnForeignTeleport = true;
     public static boolean unstuckWarp = true;
     public static int stuckSeconds = 3;
     public static String stuckCommand = "warp murk";
@@ -134,7 +133,6 @@ public final class Config {
         esp = Config.b(p, "esp", esp);
         hud = Config.b(p, "hud", hud);
         debug = Config.b(p, "debug", debug);
-        stopOnForeignTeleport = Config.b(p, "stopOnForeignTeleport", stopOnForeignTeleport);
         unstuckWarp = Config.b(p, "unstuckWarp", unstuckWarp);
         stuckSeconds = Math.max(1, Config.i(p, "stuckSeconds", stuckSeconds));
         stuckCommand = p.getProperty("stuckCommand", stuckCommand).trim();
@@ -192,7 +190,6 @@ public final class Config {
         p.setProperty("esp", "" + esp);
         p.setProperty("hud", "" + hud);
         p.setProperty("debug", "" + debug);
-        p.setProperty("stopOnForeignTeleport", "" + stopOnForeignTeleport);
         p.setProperty("unstuckWarp", "" + unstuckWarp);
         p.setProperty("stuckSeconds", "" + stuckSeconds);
         p.setProperty("stuckCommand", stuckCommand);

@@ -32,13 +32,32 @@ public final class Features {
         return -1;
     }
 
-    /** Called by a feature just before it starts: every other running feature is stopped (only one at a time). */
-    public static void starting(String id, Minecraft mc) {
-        for (Feature f : ALL) if (!f.id().equals(id) && f.isRunning()) f.stop(mc);
+    /** Visuals (waypoints ...) do nothing to the player: they stay on next to a macro. */
+    public static boolean isVisual(Feature f) {
+        return f.category().equals("Visuals");
     }
 
+    /** The macro that is running (or waiting to run), or null. */
+    public static Feature running() {
+        for (Feature f : ALL) if (!isVisual(f) && f.isRunning()) return f;
+        return null;
+    }
+
+    /** Called by a feature just before it starts: every other running macro is stopped (only one at a time). */
+    public static void starting(String id, Minecraft mc) {
+        for (Feature f : ALL) if (!f.id().equals(id) && !isVisual(f) && f.isRunning()) f.stop(mc);
+    }
+
+    /** Stops every macro; one that fails to stop does not keep the others running. */
     public static void stopAll(Minecraft mc) {
-        for (Feature f : ALL) f.stop(mc);
+        for (Feature f : ALL) {
+            if (isVisual(f)) continue;
+            try {
+                f.stop(mc);
+            } catch (RuntimeException e) {
+                Report.event("[Nablzz] " + f.name() + " failed to stop: " + e);
+            }
+        }
     }
 
     public static void saveAll() {

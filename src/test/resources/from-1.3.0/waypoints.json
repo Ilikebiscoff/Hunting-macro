@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "lobbies": {
+    "m123AB": {
+      "savedAt": 1798646960997,
+      "markers": [
+        {
+          "pattern": "Key Guardian tower (guess, UNCALIBRATED)",
+          "label": "Key Guardian?",
+          "color": 5635925,
+          "box": {
+            "minX": 20,
+            "minY": 100,
+            "minZ": 20,
+            "maxX": 25,
+            "maxY": 112,
+            "maxZ": 25
+          },
+          "blocks": 522
+        },
+        {
+          "pattern": "Gold wall",
+          "label": "Gold",
+          "color": 16766720,
+          "box": {
+            "minX": -3,
+            "minY": 101,
+            "minZ": 6,
+            "maxX": 3,
+            "maxY": 104,
+            "maxZ": 6
+          },
+          "blocks": 28
+        },
+        {
+          "pattern": "Succession 1",
+          "label": "Succession 1",
+          "color": 5636095,
+          "box": {
+            "minX": 0,
+            "minY": 101,
+            "minZ": -5,
+            "maxX": 0,
+            "maxY": 103,
+            "maxZ": -5
+          },
+          "blocks": 3
+        },
+        {
+          "pattern": "Succession 1",
+          "label": "Succession 1",
+          "color": 5636095,
+          "box": {
+            "minX": 3,
+            "minY": 101,
+            "minZ": -5,
+            "maxX": 3,
+            "maxY": 103,
+            "maxZ": -5
+          },
+          "blocks": 3
+        }
+      ],
+      "removed": []
+    }
+  }
+}

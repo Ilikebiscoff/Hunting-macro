@@ -8,6 +8,7 @@ import com.nablzz.addons.NablzzAddons;
 import com.nablzz.addons.NablzzScreen;
 import com.nablzz.addons.Notify;
 import com.nablzz.addons.Ui;
+import com.nablzz.addons.safety.Safety;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -76,6 +77,16 @@ public class FusionMachine implements Feature {
     @Override
     public String name() {
         return "Fusion Machine";
+    }
+
+    @Override
+    public String description() {
+        return "Repeats your last fusion in the Fusion Box until the shards run out.";
+    }
+
+    @Override
+    public String category() {
+        return "Macros";
     }
 
     @Override
@@ -159,9 +170,11 @@ public class FusionMachine implements Feature {
         if (!(mc.gui.screen() instanceof AbstractContainerScreen<?> cs)) {
             stage = "Open the Fusion Box";
             seenMenu = null;
+            Safety.expectScreen(5000); // the player opens the box (or the next window of it is on its way)
             if (now - armedAt > 120_000 && fusions == 0) {
                 Notify.msg("The Fusion Box was never opened - stopping.");
                 stop(mc);
+                Safety.trigger(Safety.Event.MACRO_PROBLEM, "the Fusion Box was never opened");
             }
             return;
         }
@@ -200,6 +213,7 @@ public class FusionMachine implements Feature {
                         : "No \"Fusion\" button in the confirm menu - stopping.");
                 mc.player.closeContainer();
                 stop(mc);
+                if (!box) Safety.trigger(Safety.Event.MACRO_PROBLEM, "no Fusion button in the confirm menu");
             }
             return;
         }
@@ -209,6 +223,7 @@ public class FusionMachine implements Feature {
             stop(mc);
             return;
         }
+        Safety.expectScreen(5000); // the click opens the next menu
         mc.gameMode.handleContainerInput(menu.containerId, slot, 0, ContainerInput.PICKUP, mc.player);
         clickedMenu = menu;
         clickedAt = now;

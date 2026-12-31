@@ -84,6 +84,16 @@ public final class ProfitPlanner implements Feature {
     }
 
     @Override
+    public String description() {
+        return "Shows which farmed items and fusions earn the most at live Bazaar prices.";
+    }
+
+    @Override
+    public String category() {
+        return "Tools";
+    }
+
+    @Override
     public boolean hasRunButton() {
         return false;
     }

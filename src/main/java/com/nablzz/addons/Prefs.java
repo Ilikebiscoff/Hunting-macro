@@ -8,12 +8,18 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
 
-/** Settings shared by both macros (look of the settings screen). */
+/** Settings of the settings screen itself. */
 public final class Prefs {
     private Prefs() {}
 
     public static volatile int accentIdx = 0;
+    /** Start page: grouped by category instead of by island. */
+    public static boolean byCategory;
+    /** Start page: names of the groups that are folded up. */
+    public static final Set<String> COLLAPSED = new TreeSet<>();
 
     private static Path file() {
         return FabricLoader.getInstance().getConfigDir().resolve("nablzzaddons.properties");
@@ -27,6 +33,8 @@ public final class Prefs {
                 p.load(in);
                 accentIdx = Math.max(0, Math.min(Ui.ACCENTS.length - 1, Integer.parseInt(p.getProperty("accent", "0").trim())));
                 AvoidPlayers.enabled = Boolean.parseBoolean(p.getProperty("avoidOn", "true").trim());
+                byCategory = Boolean.parseBoolean(p.getProperty("byCategory", "false").trim());
+                for (String s : p.getProperty("collapsed", "").split("\\|")) if (!s.isBlank()) COLLAPSED.add(s);
             } catch (Exception ignored) {
                 // keep defaults
             }
@@ -38,6 +46,8 @@ public final class Prefs {
         Properties p = new Properties();
         p.setProperty("accent", "" + accentIdx);
         p.setProperty("avoidOn", "" + AvoidPlayers.enabled);
+        p.setProperty("byCategory", "" + byCategory);
+        p.setProperty("collapsed", String.join("|", COLLAPSED));
         try (OutputStream out = Files.newOutputStream(file())) {
             p.store(out, "Nablzz Addons");
         } catch (IOException ignored) {

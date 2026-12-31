@@ -1,11 +1,13 @@
 package com.nablzz.addons.mudworm.path;
 
+import com.nablzz.addons.flint.path.NavGrid;
 import com.nablzz.addons.mudworm.Config;
 import com.nablzz.addons.mudworm.path.Cell;
 import com.nablzz.addons.mudworm.path.Cells;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
@@ -47,6 +49,11 @@ public final class WorldCache {
 
     public Reader reader() {
         return new Reader(this);
+    }
+
+    /** What is known now, for the ground path finder. It does not change any more; use one per thread. */
+    public NavGrid ground() {
+        return new Ground(Map.copyOf(this.cols));
     }
 
     public void tick(Minecraft mc, long budgetNs) {
@@ -213,6 +220,70 @@ public final class WorldCache {
             }
             c.targets = t = Arrays.copyOf(out, n);
             return t;
+        }
+    }
+
+    private static final class Ground
+    implements NavGrid {
+        private final Map<Long, Column> cols;
+        private Column last;
+        private int lcx = Integer.MIN_VALUE;
+        private int lcz;
+
+        Ground(Map<Long, Column> cols) {
+            this.cols = cols;
+        }
+
+        private short at(int x, int y, int z) {
+            int cx = x >> 4;
+            int cz = z >> 4;
+            if (cx != this.lcx || cz != this.lcz) {
+                this.last = this.cols.get(WorldCache.key(cx, cz));
+                this.lcx = cx;
+                this.lcz = cz;
+            }
+            Column c = this.last;
+            if (c == null || y < c.minY) {
+                return 0;
+            }
+            int ly = y - c.minY;
+            return ly >= c.h ? Cell.SKY : c.cells[ly << 8 | (z & 0xF) << 4 | x & 0xF];
+        }
+
+        @Override
+        public byte type(int x, int y, int z) {
+            short f = this.at(x, y, z);
+            if ((f & Cell.LOADED) == 0) {
+                return UNKNOWN;
+            }
+            if ((f & Cell.FLUID) != 0) {
+                return FLUID;
+            }
+            if ((f & Cell.COLL) == 0) {
+                return AIR;
+            }
+            return (f & Cell.LOW) != 0 ? LOW : ((f & Cell.TALL) != 0 ? TALL : SOLID);
+        }
+
+        @Override
+        public double top(int x, int y, int z) {
+            short f = this.at(x, y, z);
+            return (f & Cell.FLUID) != 0 ? 0.0 : Cell.top(f);
+        }
+
+        @Override
+        public boolean gravel(int x, int y, int z) {
+            return false;
+        }
+
+        @Override
+        public boolean hazard(int x, int y, int z) {
+            return (this.at(x, y, z) & Cell.HAZARD) != 0;
+        }
+
+        @Override
+        public boolean slow(int x, int y, int z) {
+            return (this.at(x, y, z) & Cell.SLOW) != 0;
         }
     }
 

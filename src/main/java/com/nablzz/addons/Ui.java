@@ -189,6 +189,27 @@ public final class Ui {
         return out;
     }
 
+    public static final String[] ICON_GEAR = {"....#....", ".##.#.##.", ".#######.", "..##.##..", "###...###", "..##.##..", ".#######.", ".##.#.##.", "....#...."};
+    public static final String[] ICON_PLAY = {"##.....", "####...", "######.", "#######", "######.", "####...", "##....."};
+    public static final String[] ICON_STOP = {"#######", "#######", "#######", "#######", "#######", "#######", "#######"};
+    public static final String[] ICON_HOME = {"...#...", "..###..", ".#####.", "#######", ".#####.", ".##.##.", ".##.##."};
+    public static final String[] ICON_SEARCH = {".####...", "#....#..", "#....#..", "#....#..", "#....#..", ".####...", ".....##.", "......##"};
+    public static final String[] ICON_OPEN = {".......", "#.....#", "##...##", ".##.##.", "..###..", "...#...", "......."};
+    public static final String[] ICON_CLOSED = {".#.....", ".##....", "..##...", "...##..", "..##...", ".##....", ".#....."};
+
+    /** A small pixel picture: # is a filled pixel. */
+    public static void icon(GuiGraphicsExtractor g, String[] rows, int x, int y, int c) {
+        for (int r = 0; r < rows.length; r++) {
+            String s = rows[r];
+            for (int i = 0; i < s.length(); i++) {
+                if (s.charAt(i) != '#') continue;
+                int from = i;
+                while (i < s.length() && s.charAt(i) == '#') i++;
+                fill(g, x + from, y + r, i - from, 1, c);
+            }
+        }
+    }
+
     /** Soft drop shadow made of a few translucent rings. */
     public static void shadow(GuiGraphicsExtractor g, int x, int y, int w, int h, int r) {
         for (int i = 6; i >= 1; i--) rr(g, x - i, y - i + 3, w + i * 2, h + i * 2, r + i, withAlpha(0x000000, 10 + (7 - i) * 3));

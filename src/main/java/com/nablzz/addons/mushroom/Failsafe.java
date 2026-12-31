@@ -1,11 +1,8 @@
 package com.nablzz.addons.mushroom;
 
 import com.nablzz.addons.Features;
+import com.nablzz.addons.safety.Safety;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.ConnectScreen;
-import net.minecraft.client.gui.screens.DisconnectedScreen;
-import net.minecraft.client.multiplayer.ServerData;
-import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.PlayerScoreEntry;
@@ -18,14 +15,14 @@ import java.util.Locale;
 import java.util.Random;
 
 /**
- * Keeps the macro going without babysitting:
+ * Zone recovery: brings the macro back to the cave.
  * <ul>
- *   <li>kicked/disconnected -> reconnects to the same server (backing off 10 s .. 2 min)</li>
  *   <li>in Limbo -> /lobby, in a lobby -> /skyblock, elsewhere in SkyBlock -> /warp glowing, then waits
  *       until the sidebar shows the cave before resuming</li>
  *   <li>after dying -> /warp glowing</li>
  * </ul>
- * It only acts while the user wants the macro running (/glowing start until /glowing stop).
+ * It only acts while the user wants the macro running (/glowing start until /glowing stop or a global stop).
+ * Reconnecting after a lost connection is done for every macro by {@link com.nablzz.addons.safety.Safety}'s section.
  */
 public class Failsafe {
     private static final long CMD_GAP_MS = 8000;
@@ -33,9 +30,8 @@ public class Failsafe {
     private static final long WRONG_ZONE_CONFIRM_MS = 4000;
     private static final long NO_SIDEBAR_LIMBO_MS = 6000;
     private static final int MAX_CMD_TRIES = 6;
-    private static final int MAX_RECONNECTS = 10;
 
-    /** Shown on the HUD instead of Running/Paused while the fail-safe is doing something. */
+    /** Shown on the HUD instead of Running/Paused while the zone recovery is doing something. */
     public static volatile String status;
 
     public volatile boolean enabled = true;
@@ -46,10 +42,7 @@ public class Failsafe {
     private final MacroController controller;
     private final Random rand = new Random();
 
-    private ServerData lastServer;
-    private boolean kicked;
-    private long disconnectAt, nextReconnect, joinedAt;
-    private int reconnects;
+    private long joinedAt;
 
     private long lastCmd, wrongSince, inZoneSince, noSidebarSince, nextResume, forceWarpAt;
     private int cmdTries;
@@ -68,7 +61,7 @@ public class Failsafe {
 
     /**
      * Looks for a listed player in the tab list. If one is here, stops the macro and leaves for a new lobby
-     * (/lobby, then the normal fail-safe rejoins SkyBlock and warps back). Returns true if we are leaving.
+     * (/lobby, then the normal zone recovery rejoins SkyBlock and warps back). Returns true if we are leaving.
      */
     private boolean leaveIfListed(Minecraft mc, long now) {
         String who = avoid.scan(mc);
@@ -80,6 +73,7 @@ public class Failsafe {
         if (controller.isRunning()) controller.stop(mc);
         if (++lobbyHops > MAX_LOBBY_HOPS) {
             wanted = false;
+            Safety.trigger(Safety.Event.MACRO_PROBLEM, "Glowing Mushrooms: " + who + " is in the lobby again after " + MAX_LOBBY_HOPS + " swaps");
             status = "Stopped: " + who + " keeps showing up";
             Chat.msg(who + " is in the lobby again after " + MAX_LOBBY_HOPS + " swaps - stopped.");
             return true;
@@ -87,6 +81,7 @@ public class Failsafe {
         leavingLobby = true;
         status = who + " is here - changing lobby";
         Chat.msg(who + " is in this lobby - changing lobby (" + lobbyHops + "/" + MAX_LOBBY_HOPS + ").");
+        Safety.expectTeleport(15_000);
         mc.player.connection.sendCommand("lobby");
         lastCmd = now;
         return true;
@@ -101,21 +96,23 @@ public class Failsafe {
         Features.starting("mushroom", mc); // only one macro at a time
         wanted = true;
         cmdTries = 0;
-        reconnects = 0;
         status = null;
         lobbyHops = 0;
         if (enabled && mc.player != null && leaveIfListed(mc, System.currentTimeMillis())) return;
         if (!enabled || inZone(mc) || sidebar(mc) == null) {
             if (controller.start(mc)) Chat.msg("Started (" + (controller.pathMode ? "path" : "route") + " mode).");
-            else wanted = enabled; // the fail-safe will keep trying once things are in order
+            else wanted = enabled; // the zone recovery will keep trying once things are in order
         } else {
             Chat.msg("Not in the cave yet - heading there first.");
         }
     }
 
-    /** /glowing stop */
+    /** /glowing stop, a global stop ({@link Features#stopAll}) or another macro starting: no recovery after this. */
     public void end(Minecraft mc) {
         wanted = false;
+        forceWarpAt = 0;
+        joinScanAt = 0;
+        leavingLobby = false;
         status = null;
         controller.stop(mc);
     }
@@ -123,10 +120,7 @@ public class Failsafe {
     // ---- events --------------------------------------------------------------------------------
 
     public void onJoin(Minecraft mc) {
-        ServerData sd = mc.getCurrentServer();
-        if (sd != null) lastServer = sd;
         joinedAt = System.currentTimeMillis();
-        kicked = false;
         noSidebarSince = 0;
         wrongSince = 0;
         inZoneSince = 0;
@@ -137,9 +131,7 @@ public class Failsafe {
 
     public void onDisconnect(Minecraft mc) {
         if (controller.isRunning()) controller.stop(mc);
-        disconnectAt = System.currentTimeMillis();
-        kicked = true; // decided in tick(): only reconnect if we land on the "Disconnected" screen
-        nextReconnect = 0;
+        status = null;
     }
 
     public void onGameMessage(String text) {
@@ -154,11 +146,7 @@ public class Failsafe {
         if (!enabled || !wanted) return;
         long now = System.currentTimeMillis();
 
-        if (mc.level == null || mc.player == null) {
-            reconnectTick(mc, now);
-            return;
-        }
-        if (joinedAt != 0 && now - joinedAt > 30_000) reconnects = 0;
+        if (mc.level == null || mc.player == null) return;
 
         if (joinScanAt != 0 && now >= joinScanAt) { // just swapped lobby: look at who is here
             joinScanAt = 0;
@@ -236,28 +224,9 @@ public class Failsafe {
         }
         cmdTries++;
         lastCmd = now;
+        Safety.expectTeleport(15_000);
         mc.player.connection.sendCommand(cmd);
         status = "/" + cmd + " (" + cmdTries + "/" + MAX_CMD_TRIES + ")";
-    }
-
-    private void reconnectTick(Minecraft mc, long now) {
-        if (!kicked || lastServer == null) return;
-        if (!(mc.gui.screen() instanceof DisconnectedScreen)) return; // left on purpose: don't reconnect
-        if (reconnects >= MAX_RECONNECTS) {
-            status = "Gave up reconnecting";
-            return;
-        }
-        if (nextReconnect == 0) {
-            long delay = Math.min(120_000L, 10_000L << Math.min(reconnects, 4)) + rand.nextInt(3000);
-            nextReconnect = now + delay;
-        }
-        long left = nextReconnect - now;
-        status = "Reconnecting in " + Math.max(0, left / 1000) + "s";
-        if (left > 0) return;
-        reconnects++;
-        nextReconnect = 0;
-        status = "Reconnecting (" + reconnects + "/" + MAX_RECONNECTS + ")";
-        ConnectScreen.startConnecting(mc.gui.screen(), mc, ServerAddress.parseString(lastServer.ip), lastServer, false, null);
     }
 
     // ---- scoreboard --------------------------------------------------------------------------

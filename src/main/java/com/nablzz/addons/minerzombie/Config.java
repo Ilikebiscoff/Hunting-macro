@@ -25,6 +25,9 @@ public final class Config {
     /** 0 top left, 1 top right, 2 bottom left, 3 bottom right. */
     public static volatile int hudCorner = 2;
 
+    /** Old "etherwarp on/off" setting: only decides the default of the movement setting (off = walk). */
+    static boolean legacyEther = true;
+
     private static Properties defaults;
 
     private static Path file() {
@@ -96,7 +99,7 @@ public final class Config {
         p.setProperty("liftZ", "" + c.liftZ);
         p.setProperty("liftNpc", c.liftNpc);
         p.setProperty("deepText", c.deepText);
-        p.setProperty("etherOn", "" + c.etherOn);
+        p.setProperty("etherOn", "" + legacyEther);
         p.setProperty("etherMinDist", "" + c.etherMinDist);
         p.setProperty("parkour", "" + Planner.parkour);
         p.setProperty("highlight", "" + highlight);
@@ -145,7 +148,7 @@ public final class Config {
         c.liftZ = (int) num(p, "liftZ", c.liftZ);
         c.liftNpc = str(p, "liftNpc", c.liftNpc);
         c.deepText = str(p, "deepText", c.deepText);
-        c.etherOn = bool(p, "etherOn", c.etherOn);
+        legacyEther = bool(p, "etherOn", legacyEther);
         c.etherMinDist = (int) clamp(num(p, "etherMinDist", c.etherMinDist), 20, 80);
         Planner.parkour = bool(p, "parkour", Planner.parkour);
         highlight = bool(p, "highlight", highlight);

@@ -78,6 +78,17 @@ final class EtherHop {
         return null;
     }
 
+    /** Extra rule for teleports along the path: a floor below (at most a short drop) and no lava, fire or the like next to it. */
+    static boolean safeLanding(Level level, BlockPos feet) {
+        Cell.Live live = new Cell.Live(level);
+        int x = feet.getX(), z = feet.getZ();
+        for (int y = feet.getY() - 1; y >= feet.getY() - 4; y--) {
+            if (hazardNear(live, x, y, z)) return false;
+            if ((live.at(x, y, z) & Cell.COLL) != 0) return true;
+        }
+        return false;
+    }
+
     /** Lava, fire and the like on or right next to the landing block (feet and the block below). */
     private static boolean hazardNear(Cell.Live live, int x, int y, int z) {
         for (int dx = -1; dx <= 1; dx++) {

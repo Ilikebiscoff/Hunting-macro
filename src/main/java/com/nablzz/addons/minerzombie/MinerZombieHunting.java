@@ -6,6 +6,8 @@ import com.nablzz.addons.NablzzScreen;
 import com.nablzz.addons.Ui;
 import com.nablzz.addons.Updater;
 import com.nablzz.addons.minerzombie.pathing.Planner;
+import com.nablzz.addons.movement.MoveMode;
+import com.nablzz.addons.movement.Movement;
 import com.nablzz.addons.minerzombie.pathing.WalkCache;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -45,6 +47,8 @@ public class MinerZombieHunting implements Feature {
         controller = new HuntController(cache);
         instance = controller;
         Config.init(controller);
+        // "etherwarp off" in an old config = walk, until a movement mode is picked
+        Movement.defaultMode(HuntController.ID, Config.legacyEther ? MoveMode.ETHERWARP : MoveMode.WALK);
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("nablzzaddons", "hunt_status"),
                 (graphics, delta) -> HuntHud.render(graphics, delta, controller));
@@ -426,21 +430,11 @@ public class MinerZombieHunting implements Feature {
                     })));
             root.then(lit("ether")
                     .executes(c -> {
-                        Chat.msg("Etherwarp to far zombies: " + (controller.etherOn ? "ON" : "OFF") + ", from " + controller.etherMinDist + " blocks (/hunt ether on|off|<blocks>)");
+                        Chat.msg("Movement: " + Movement.mode(HuntController.ID).label + ", etherwarp to zombies from " + controller.etherMinDist + " blocks (/hunt ether on|off|<blocks>)");
                         return 1;
                     })
-                    .then(lit("on").executes(c -> {
-                        controller.etherOn = true;
-                        Config.save(controller);
-                        Chat.msg("Etherwarp ON (needs an Aspect of the Void with Ether Transmission in the hotbar).");
-                        return 1;
-                    }))
-                    .then(lit("off").executes(c -> {
-                        controller.etherOn = false;
-                        Config.save(controller);
-                        Chat.msg("Etherwarp OFF.");
-                        return 1;
-                    }))
+                    .then(lit("on").executes(c -> setEther(true)))
+                    .then(lit("off").executes(c -> setEther(false)))
                     .then(arg("blocks", IntegerArgumentType.integer(20, 80)).executes(c -> {
                         controller.etherMinDist = IntegerArgumentType.getInteger(c, "blocks");
                         Config.save(controller);
@@ -468,6 +462,16 @@ public class MinerZombieHunting implements Feature {
             });
             dispatcher.register(root);
         });
+    }
+
+    /** /hunt ether on|off: adds etherwarp to the movement mode or takes it out. */
+    private static int setEther(boolean on) {
+        boolean instant = Movement.mode(HuntController.ID).instant();
+        MoveMode m = on ? (instant ? MoveMode.MIX : MoveMode.ETHERWARP) : (instant ? MoveMode.INSTANT : MoveMode.WALK);
+        Movement.set(HuntController.ID, m);
+        Movement.save();
+        Chat.msg("Movement: " + m.label + (on ? " (needs an Aspect of the Void with Ether Transmission in the hotbar)." : "."));
+        return 1;
     }
 
     private int setGolden(HuntController.Golden g, String what) {
@@ -500,7 +504,7 @@ public class MinerZombieHunting implements Feature {
         Chat.msg(" /hunt hits <n> [gapTicks] - hits on each zombie before the black hole (default 2, 3 ticks apart)");
         Chat.msg(" /hunt range <blocks> - how far to look for zombies (default 80; pathing reaches ~44)");
         Chat.msg(" /hunt warp <command|off> - command to run when stuck or nothing to hunt (e.g. warp dr)");
-        Chat.msg(" /hunt ether [on|off|<blocks>] - etherwarp (Aspect of the Void) to a zombie that is at least that far away instead of walking (default ON, 32)");
+        Chat.msg(" /hunt ether [on|off|<blocks>] - etherwarp (Aspect of the Void) to a zombie that is at least that far away instead of walking (default ON, 32); more modes in the Movement tab");
         Chat.msg(" /hunt path - last pathfinder stats, /hunt highlight - toggle overlay, /hunt parkour on|off");
     }
 
@@ -515,6 +519,21 @@ public class MinerZombieHunting implements Feature {
     @Override
     public String name() {
         return "Miner Zombie Hunting";
+    }
+
+    @Override
+    public String description() {
+        return "Hunts miner zombies in the Diamond Reserve with the huntaxe and black holes.";
+    }
+
+    @Override
+    public String island() {
+        return "Deep Caverns";
+    }
+
+    @Override
+    public boolean moves() {
+        return true;
     }
 
     @Override
@@ -594,7 +613,7 @@ public class MinerZombieHunting implements Feature {
                 () -> c.timingSamples == 0 ? "nothing yet"
                         : String.format(Locale.ROOT, "%d samples - hit>hole %.2fs - click %.2fs - cd %.1fs",
                                 c.timingSamples, c.hitToHoleSec, c.useLatencySec, c.readyAfterSec), Ui.MUTED);
-        ui.info("Safety", "Zone guard and lava incidents so far.",
+        ui.info("Zone and lava", "Zone guard and lava incidents so far.",
                 () -> (c.inZoneNow() ? "inside zone" : "OUTSIDE zone") + "  -  lava " + c.lavaIncidents() + "/" + c.lavaLimit,
                 Ui.MUTED);
         ui.section("Session");
@@ -602,7 +621,11 @@ public class MinerZombieHunting implements Feature {
             c.resetStats();
             Session.reset();
         });
-        ui.confirmButton("Reset all settings", "Puts every setting back to the built-in default (learned timings stay).", "Defaults", () -> Config.resetToDefaults(c));
+        ui.confirmButton("Reset all settings", "Puts every setting back to the built-in default (learned timings stay).", "Defaults", () -> {
+            Config.resetToDefaults(c);
+            Movement.set(HuntController.ID, MoveMode.ETHERWARP);
+            Movement.save();
+        });
 
         // ---- Combat
         ui.tab("Combat", "C");
@@ -620,6 +643,12 @@ public class MinerZombieHunting implements Feature {
         ui.islider("Refresh grey zombies", "Every N kills the already-hit (grey) zombies become targets again. 0 = never.", 0, 20, () -> c.refreshEvery, v -> c.refreshEvery = v, " kills");
         ui.toggle("Gap jumps", "Let the pathfinder jump across one-block gaps.", () -> com.nablzz.addons.minerzombie.pathing.Planner.parkour,
                 v -> com.nablzz.addons.minerzombie.pathing.Planner.parkour = v);
+
+        // ---- Movement
+        ui.tab("Movement", "M");
+        Movement.addSection(ui, HuntController.ID);
+        ui.section("Far zombies");
+        ui.islider("Warp from distance", "Etherwarp and Mix: warp next to the nearest zombie when it is at least this many blocks away (horizontal).", 20, 80, () -> c.etherMinDist, v -> c.etherMinDist = v, " blocks");
 
         // ---- Black hole
         ui.tab("Black Hole", "B");
@@ -668,17 +697,14 @@ public class MinerZombieHunting implements Feature {
             c.areaZ2 = p.getBlockZ() + 40;
             ui.markDirty();
         });
-        ui.section("Etherwarp");
-        ui.toggle("Etherwarp to far zombies", "When the nearest zombie is far away, warp next to it with an Aspect of the Void (Ether Transmission) from the hotbar instead of walking. Needs mana; without the item it just walks.", () -> c.etherOn, v -> c.etherOn = v);
-        ui.islider("Warp from distance", "Use a warp when the nearest zombie is at least this many blocks away (horizontal).", 20, 80, () -> c.etherMinDist, v -> c.etherMinDist = v, " blocks");
         ui.section("Zone guard");
         ui.toggle("Stay in the zone", "If the sidebar shows another area, walk back to where you were 3 moves ago.", () -> c.zoneGuard, v -> c.zoneGuard = v);
         ui.text("Zone name", "Sidebar text of the hunting area.", () -> c.zoneText, v -> c.zoneText = v, 150, "Diamond Reserve");
         ui.text("Recovery command", "Run when stuck or nothing to hunt (without the slash). Empty = just re-plan.", () -> c.warpCmd, v -> c.warpCmd = v, 150, "none");
         ui.dslider("Idle before recovery", "Seconds without a target before the recovery command runs.", 3, 60, 1, () -> c.idleWarpMs / 1000.0, v -> c.idleWarpMs = (long) (v * 1000), "%.0f s");
 
-        // ---- Safety
-        ui.tab("Safety", "S");
+        // ---- Rescue
+        ui.tab("Rescue", "R");
         ui.section("Lava");
         ui.toggle("Lava rescue trip", "After too many lava incidents: warp out, take the lift back down.", () -> c.lavaRescue, v -> c.lavaRescue = v);
         ui.islider("Incidents before rescue", "More than this many lava incidents starts the rescue.", 1, 10, () -> c.lavaLimit, v -> c.lavaLimit = v, "");

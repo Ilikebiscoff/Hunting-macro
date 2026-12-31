@@ -10,6 +10,8 @@ import com.nablzz.addons.Feature;
 import com.nablzz.addons.NablzzAddons;
 import com.nablzz.addons.NablzzScreen;
 import com.nablzz.addons.Ui;
+import com.nablzz.addons.movement.MoveMode;
+import com.nablzz.addons.movement.Movement;
 import com.nablzz.addons.mushroom.pathing.Planner;
 import com.nablzz.addons.mushroom.pathing.WalkCache;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -53,6 +55,7 @@ public class GlowingMushroomMod implements Feature {
         failsafe = new Failsafe(controller);
         instance = this;
         MushroomConfig.init(controller, failsafe);
+        Movement.defaultMode(MacroController.ID, MoveMode.WALK);
 
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register(
                 (handler, sender, client) -> failsafe.onJoin(client));
@@ -176,7 +179,7 @@ public class GlowingMushroomMod implements Feature {
             }));
             root.then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("failsafe").executes(c -> {
                 failsafe.enabled = !failsafe.enabled;
-                Chat.msg("Fail-safe (reconnect, rejoin SkyBlock, /warp glowing) " + (failsafe.enabled ? "ON" : "OFF"));
+                Chat.msg("Zone recovery (rejoin SkyBlock, /warp glowing) " + (failsafe.enabled ? "ON" : "OFF"));
                 return 1;
             }));
             root.then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("zone")
@@ -301,6 +304,21 @@ public class GlowingMushroomMod implements Feature {
     }
 
     @Override
+    public String description() {
+        return "Mines glowing mushrooms in the Glowing Mushroom Cave with the shears.";
+    }
+
+    @Override
+    public String island() {
+        return "The Farming Islands";
+    }
+
+    @Override
+    public boolean moves() {
+        return true;
+    }
+
+    @Override
     public boolean isRunning() {
         return controller.isRunning() || failsafe.wanted();
     }
@@ -308,7 +326,7 @@ public class GlowingMushroomMod implements Feature {
     @Override
     public String status() {
         if (Failsafe.status != null) return Failsafe.status;
-        if (controller.isRunning()) return "Mining";
+        if (controller.isRunning()) return controller.moverStatus().isEmpty() ? "Mining" : controller.moverStatus();
         return failsafe.wanted() ? "Waiting" : "Stopped";
     }
 
@@ -364,7 +382,7 @@ public class GlowingMushroomMod implements Feature {
         ui.tab("Dashboard", "D");
         ui.section("Overview");
         ui.hero(() -> m.isRunning() ? "Mining  -  " + MushroomTracker.MUSHROOMS.size() + " mushrooms known"
-                : (fs.wanted() ? "Waiting for the fail-safe to get you back into the cave." : "Press Start, then close this screen."),
+                : (fs.wanted() ? "Waiting for the zone recovery to get you back into the cave." : "Press Start, then close this screen."),
                 "Glowing mushroom mining");
         ui.tiles(() -> new String[][]{
                 {"" + ProfitTracker.glowing, "Glowing mushrooms"},
@@ -375,8 +393,8 @@ public class GlowingMushroomMod implements Feature {
                 {clock(ProfitTracker.macroMs), "Run time"},
         });
         ui.section("Status");
-        ui.info("Fail-safe", "Reconnects, rejoins SkyBlock and warps back when something goes wrong.",
-                () -> Failsafe.status != null ? Failsafe.status : (fs.enabled ? "armed" : "off"), Ui.MUTED);
+        ui.info("Zone recovery", "Rejoins SkyBlock and warps back when you are not in the cave.",
+                () -> Failsafe.status != null ? Failsafe.status : (fs.enabled ? "on" : "off"), Ui.MUTED);
         ui.info("In the cave", "Whether the sidebar shows the cave name.",
                 () -> fs.inZone(Minecraft.getInstance()) ? "yes" : "no", Ui.MUTED);
         ui.info("Route", "Recorded patrol waypoints.", () -> rt.size() + " waypoints  -  " + m.broken + " blocks broken", Ui.MUTED);
@@ -406,10 +424,14 @@ public class GlowingMushroomMod implements Feature {
         ui.button("Remove last waypoint", "Undo the last recorded point.", "Undo", false, rt::removeLast);
         ui.confirmButton("Clear route", "Deletes every waypoint.", "Clear", rt::clear);
 
-        // ---- Fail-safe
-        ui.tab("Fail-safe", "F");
-        ui.section("Recovery");
-        ui.toggle("Fail-safe", "Reconnect after a kick, rejoin SkyBlock, /warp glowing after dying or leaving the cave.", () -> fs.enabled, v -> fs.enabled = v);
+        // ---- Movement
+        ui.tab("Movement", "W");
+        Movement.addSection(ui, MacroController.ID);
+
+        // ---- Zone recovery
+        ui.tab("Recovery", "R");
+        ui.section("Zone recovery");
+        ui.toggle("Zone recovery", "Get back from Limbo or a lobby, and /warp glowing after dying or leaving the cave.", () -> fs.enabled, v -> fs.enabled = v);
         ui.text("Cave name", "Sidebar text that means you are in the cave.", () -> fs.zoneText, v -> fs.zoneText = v, 150, "glowing");
         ui.section("Avoid list (shared by all macros, also in the Avoid list module)");
         ui.info("Players", "Names you never want to share a lobby with.",
@@ -430,7 +452,11 @@ public class GlowingMushroomMod implements Feature {
                 () -> GlowingMushroomMod.highlight, v -> GlowingMushroomMod.highlight = v);
         ui.toggle("Profit panel", "The small panel with time, mushrooms and coins (top left).", () -> ProfitHud.enabled, v -> ProfitHud.enabled = v);
         ui.section("Settings");
-        ui.confirmButton("Reset mushroom settings", "Puts every mushroom setting back to its default (route and avoid list stay).", "Defaults", () -> MushroomConfig.resetToDefaults(m, fs));
+        ui.confirmButton("Reset mushroom settings", "Puts every mushroom setting back to its default (route and avoid list stay).", "Defaults", () -> {
+            MushroomConfig.resetToDefaults(m, fs);
+            Movement.set(MacroController.ID, MoveMode.WALK);
+            Movement.save();
+        });
     }
 
     private static void help() {
@@ -450,7 +476,7 @@ public class GlowingMushroomMod implements Feature {
         Chat.msg(" /glowing parkour on|off - allow sprint-jumping over 1-block gaps (default off)");
         Chat.msg(" /glowing avoid add|remove <name>, list, clear, check - players to avoid sharing a lobby with");
         Chat.msg(" /glowing hud - toggle the profit panel (top left)");
-        Chat.msg(" /glowing failsafe - toggle auto reconnect / rejoin SkyBlock / warp back");
+        Chat.msg(" /glowing failsafe - toggle zone recovery (rejoin SkyBlock / warp back)");
         Chat.msg(" /glowing zone [text] - sidebar text that means you're in the cave");
         Chat.msg(" /glowing where - show the sidebar lines and whether you're in the cave");
         Chat.msg(" /glowing reset - reset profit, counts and time");

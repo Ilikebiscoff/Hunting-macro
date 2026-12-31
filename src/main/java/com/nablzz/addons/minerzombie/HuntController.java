@@ -1,6 +1,9 @@
 package com.nablzz.addons.minerzombie;
 
 import com.nablzz.addons.Features;
+import com.nablzz.addons.movement.Movement;
+import com.nablzz.addons.movement.Mover;
+import com.nablzz.addons.safety.Safety;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -136,8 +139,8 @@ public class HuntController {
     public volatile int areaX1 = -44, areaX2 = 28, areaZ1 = -27, areaZ2 = 56, areaY1 = 36, areaY2 = 40;
     /** Sidebar text of the hunting area; leaving it sends us back to where we were 3 moves ago. */
     public volatile String zoneText = "Diamond Reserve";
-    /** Etherwarp (Aspect of the Void with Ether Transmission in the hotbar) to a far zombie instead of walking all the way. */
-    public volatile boolean etherOn = true;
+    /** Id of this macro for the movement setting (etherwarp to far zombies / teleports along the path). */
+    static final String ID = "minerzombie";
     /** Horizontal distance (blocks) to the nearest zombie from which a warp is used. */
     public volatile int etherMinDist = 32;
     private Etherwarp.Shot ethShot;
@@ -154,6 +157,11 @@ public class HuntController {
     private final WalkCache cache;
     private final Planner planner = new Planner();
     private final HumanAim aim = new HumanAim();
+    /** Teleports along the walking path (movement setting "Instant Transmission" and "Mix of all"). */
+    private final Mover mover = new Mover(ID);
+    /** The mover has the camera, hotbar and keys (until it says WALK again). */
+    private boolean moverBusy, moverTicked;
+    private Object moverLevel;
     private final Random rand = new Random();
 
     private boolean running;
@@ -457,12 +465,13 @@ public class HuntController {
     /** Called every rendered frame so the camera moves smoothly. */
     public void frame(Minecraft mc) {
         if (!running || mc.player == null || (mc.gui.screen() != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.gui.screen()))) return;
+        if (moverBusy) return; // the mover turns the camera
         aim.frame(mc, mc.player);
     }
 
     public boolean start(Minecraft mc) {
         if (mc.player == null) return false;
-        Features.starting("minerzombie", mc); // only one macro at a time
+        Features.starting(ID, mc); // only one macro at a time
         if (findByName(mc.player, axeName) < 0) {
             Chat.msg("No item named \"" + axeName + "\" in your hotbar (prime hunt axe). Set it with /hunt axe <text>. Not started.");
             return false;
@@ -513,7 +522,74 @@ public class HuntController {
 
     public void stop(Minecraft mc) {
         running = false;
+        cancelMover(mc);
         releaseKeys(mc);
+    }
+
+    /** Stops because of a problem: the global safety section alerts the player. */
+    private void giveUp(Minecraft mc, String why) {
+        Chat.msg(why + " - stopping.");
+        Safety.trigger(Safety.Event.MACRO_PROBLEM, "Miner Zombie Hunting: " + why);
+        stop(mc); // also when that event is switched off
+    }
+
+    // ---- teleports along the path ---------------------------------------------------------------
+
+    private void cancelMover(Minecraft mc) {
+        if (!moverBusy) return;
+        moverBusy = false;
+        mover.cancel(mc);
+        aim.reset();
+        if (mc.player != null) aim.setTarget(mc.player.getYRot(), mc.player.getXRot(), WALK_TURN_SPEED, 1.0f);
+    }
+
+    /** Only while walking to a zombie or back into the zone; never on the lift trip or with a black hole in hand. */
+    private boolean canTeleport() {
+        return Movement.mode(ID).instant() && (phase == Phase.HUNT || phase == Phase.RETURN) && !holePending && recoverTicks == 0;
+    }
+
+    /** One tick of the mover on the path being walked. True = this tick belongs to it, touch nothing. */
+    private boolean moverStep(Minecraft mc, LocalPlayer p) {
+        if (moverTicked) return false; // it already said WALK this tick
+        moverTicked = true;
+        List<Vec3> ahead = List.of();
+        if (legCursor != null && legCursor.idx >= 0 && legCursor.idx < legCursor.pts.size())
+            ahead = legCursor.pts.subList(legCursor.idx, legCursor.pts.size());
+        Mover.Result r = mover.tick(mc, p, ahead,
+                feet -> etherAllowed(feet) && EtherHop.safeLanding(mc.level, feet));
+        if (r == Mover.Result.WALK) {
+            if (moverBusy) { // it is done: start again from where the camera is now
+                moverBusy = false;
+                aim.reset();
+                aim.setTarget(p.getYRot(), p.getXRot(), WALK_TURN_SPEED, 1.0f);
+            }
+            return false;
+        }
+        moverBusy = true;
+        // standing still on purpose: the stuck checks start over
+        anchor = null;
+        wdCursor = null;
+        spinCursor = null;
+        noPathAt = 0;
+        arrivedAt = 0;
+        if (r == Mover.Result.MOVED) afterTeleport(p);
+        return true;
+    }
+
+    /** Continue from the nearest place on the path, or drop it when we landed away from it; plan again either way. */
+    private void afterTeleport(LocalPlayer p) {
+        stuckCount = 0;
+        noLegSince = 0;
+        planner.poll(); // a plan made from the old spot
+        planDirty = true;
+        lastPlanRequest = 0;
+        if (leg == null || leg.path().isEmpty()) return;
+        beginLeg(leg, p);
+        Vec3 a = legCursor.pts.get(legCursor.idx), b = legCursor.pts.get(Math.max(0, legCursor.idx - 1));
+        if (Math.min(a.distanceTo(p.position()), b.distanceTo(p.position())) > 3.0) {
+            leg = null;
+            legCursor = null;
+        }
     }
 
     // ---- main loop ----------------------------------------------------------------------------
@@ -521,14 +597,14 @@ public class HuntController {
     public void tick(Minecraft mc) {
         if (mc.level != null && mc.player != null && mc.level.getGameTime() % 4 == 0) updateEsp(mc);
         if (!running) return;
+        if (mc.level != moverLevel) { // new lobby
+            cancelMover(mc);
+            moverLevel = mc.level;
+        }
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null || ((mc.gui.screen() != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.gui.screen())) && phase != Phase.RESCUE)) {
+            cancelMover(mc);
             releaseKeys(mc);
-            return;
-        }
-        if (p.getHealth() < p.getMaxHealth() * 0.3f) {
-            Chat.msg("Health below 30% - stopping.");
-            stop(mc);
             return;
         }
         long now = System.currentTimeMillis();
@@ -545,6 +621,8 @@ public class HuntController {
 
         if (escapeLava(mc, p, now)) return;
         moving = false;
+        moverTicked = false;
+        if (moverBusy && moverStep(mc, p)) return; // finish the teleport first
         switch (phase) {
             case HUNT -> hunt(mc, p, now);
             case HIT -> hit(mc, p, now);
@@ -592,6 +670,7 @@ public class HuntController {
             }
             return false;
         }
+        cancelMover(mc);
         if (lavaSince == 0) {
             lavaSince = now;
             lavaCount++;
@@ -608,8 +687,7 @@ public class HuntController {
             if (lavaRescue && lavaAround(mc, p) >= LAVA_AROUND) {
                 startRescue(mc, p, now, "Stuck in lava for " + STUCK_LAVA_MS / 1000 + " s");
             } else {
-                Chat.msg("Stuck in lava for " + STUCK_LAVA_MS / 1000 + " s - stopping.");
-                stop(mc);
+                giveUp(mc, "Stuck in lava for " + STUCK_LAVA_MS / 1000 + " s");
             }
             return true;
         }
@@ -680,6 +758,7 @@ public class HuntController {
         stuckCount = 0;
         lavaSince = 0;
         lavaMsg = false;
+        cancelMover(mc);
         releaseKeys(mc);
         holePending = false;
         current = null;
@@ -696,6 +775,7 @@ public class HuntController {
     private void rescueStep(Minecraft mc, LocalPlayer p, long now) {
         switch (rescueStep) {
             case 0 -> { // warp
+                Safety.expectTeleport(15_000);
                 p.connection.sendCommand(rescueCmd);
                 rescueAt = now;
                 rescueStep = 1;
@@ -728,9 +808,8 @@ public class HuntController {
                         Chat.msg("Lift: can't see \"" + liftNpc + "\" yet. Name tags nearby: " + nearbyNames(mc, p));
                     }
                     if (now - rescueAt > 15_000) {
-                        Chat.msg("Can't find \"" + liftNpc + "\" near " + liftX + " " + liftY + " " + liftZ
-                                + " (/hunt lift npc <text>) - stopping.");
-                        stop(mc);
+                        giveUp(mc, "Can't find \"" + liftNpc + "\" near " + liftX + " " + liftY + " " + liftZ
+                                + " (/hunt lift npc <text>)");
                     }
                     return;
                 }
@@ -753,13 +832,13 @@ public class HuntController {
                 // click once the crosshair is on it (or after a moment anyway), then wait 1 s before trying again
                 if ((onIt || aim.settled(p, 6f) || now - rescueAt > 3000) && now - lastLiftClick > 1000) {
                     lastLiftClick = now;
+                    Safety.expectScreen(5000);
                     mc.gameMode.interact(p, npc, new EntityHitResult(npc), InteractionHand.MAIN_HAND);
                     p.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
                     Chat.msg("Lift: clicked the NPC.");
                 }
                 if (now - rescueAt > 30_000) {
-                    Chat.msg("The lift menu never opened - stopping.");
-                    stop(mc);
+                    giveUp(mc, "The lift menu never opened");
                 }
             }
             case 4 -> { // click the diamond
@@ -784,6 +863,7 @@ public class HuntController {
                 }
                 if (pick >= 0) {
                     Chat.msg("Lift: clicking slot " + pick + " (" + menu.slots.get(pick).getItem().getHoverName().getString() + ").");
+                    Safety.expectTeleport(15_000); // the lift moves us
                     mc.gameMode.handleContainerInput(menu.containerId, pick, 0, ContainerInput.PICKUP, p);
                     rescueStep = 5;
                     rescueAt = now;
@@ -799,9 +879,8 @@ public class HuntController {
                     Chat.msg("Lift menu has no diamond. Slots: " + sb);
                 }
                 if (now - rescueAt > 8000) {
-                    Chat.msg("No diamond in the lift menu - stopping.");
                     p.closeContainer();
-                    stop(mc);
+                    giveUp(mc, "No diamond in the lift menu");
                 }
             }
             default -> { // clicked: close the menu and go back to hunting
@@ -846,8 +925,7 @@ public class HuntController {
         // NOTE: no location check here. The whole lift trip (warp, walk, click the NPC, click the diamond) always runs
         // first; only when it is finished does the normal hunting code look at where we are (zone / scan area).
         if (now - rescueSince > 120_000) {
-            Chat.msg("Couldn't walk to the lift in 120 s (" + Planner.lastStats + ") - stopping.");
-            stop(mc);
+            giveUp(mc, "Couldn't walk to the lift in 120 s (" + Planner.lastStats + ")");
             return;
         }
         hopWalk(mc, p, now, goal, "Lift walk");
@@ -980,6 +1058,7 @@ public class HuntController {
         LocalPlayer p = mc.player;
         if (p == null) return;
         long now = System.currentTimeMillis();
+        cancelMover(mc);
         running = true;
         holePending = false;
         current = null;
@@ -1289,7 +1368,7 @@ public class HuntController {
 
     /** The nearest zombie is far away: plan a warp to a block next to it and switch to the ETHER phase. */
     private boolean tryEther(Minecraft mc, LocalPlayer p, long now, Entity far) {
-        if (!etherOn || now < ethOffUntil || now < ethNoPlanUntil || now - ethLastAt < 1500) return false;
+        if (!Movement.mode(ID).ether() || now < ethOffUntil || now < ethNoPlanUntil || now - ethLastAt < 1500) return false;
         if (hDist(p.position(), far.position()) < etherMinDist || !p.onGround()) return false;
         int slot = EtherHop.slot(p);
         if (slot < 0) {
@@ -1394,6 +1473,7 @@ public class HuntController {
             ethClickAt = now;
             ethClicked = true;
             ethBlockedAt = 0;
+            Safety.expectTeleport(1500);
             mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
             return;
         }
@@ -1444,8 +1524,7 @@ public class HuntController {
         }
         int slot = findByName(p, axeName);
         if (slot < 0) {
-            Chat.msg("Lost the \"" + axeName + "\" item - stopping.");
-            stop(mc);
+            giveUp(mc, "Lost the \"" + axeName + "\" item");
             return;
         }
         if (p.getInventory().getSelectedSlot() != slot) p.getInventory().setSelectedSlot(slot);
@@ -1788,6 +1867,7 @@ public class HuntController {
         noLegSince = 0;
 
         validateLeg(p, now);
+        if (canTeleport() && moverStep(mc, p)) return;
         Follow r = follow(mc, p, legCursor);
         if (r == Follow.ARRIVED) {
             if (arrivedAt == 0) arrivedAt = now;
@@ -1893,7 +1973,9 @@ public class HuntController {
         planDirty = true;
         if (warpCmd.isBlank()) return;
         Chat.msg(why + " - /" + warpCmd);
+        cancelMover(mc);
         releaseKeys(mc);
+        Safety.expectTeleport(15_000);
         p.connection.sendCommand(warpCmd);
         warpPauseUntil = now + 1200;
     }
@@ -1929,8 +2011,7 @@ public class HuntController {
         outChecks = 0;
         Vec3[] arr = moves.toArray(new Vec3[0]);
         if (arr.length == 0) {
-            Chat.msg("Left \"" + zoneText + "\" and there is no earlier spot to return to - stopping.");
-            stop(mc);
+            giveUp(mc, "Left \"" + zoneText + "\" and there is no earlier spot to return to");
             return true;
         }
         returnTo = arr[Math.max(0, arr.length - 3)];
@@ -1960,8 +2041,7 @@ public class HuntController {
             return;
         }
         if (now - returnSince > 40_000) {
-            Chat.msg("Couldn't get back into the zone in 40s - stopping.");
-            stop(mc);
+            giveUp(mc, "Couldn't get back into the zone in 40s");
             return;
         }
         navigateTo(mc, p, now, List.of(BlockPos.containing(returnTo.x, returnTo.y, returnTo.z)), List.of());
@@ -2005,6 +2085,7 @@ public class HuntController {
     public String phaseLabel() {
         if (!running) return "Stopped";
         if (holePending) return "Black hole";
+        if (moverBusy && !mover.status().isEmpty()) return mover.status();
         return switch (phase) {
             case HUNT -> "Hunting";
             case HIT -> "Attacking";
@@ -2041,7 +2122,7 @@ public class HuntController {
     }
 
     public String status() {
-        return (running ? "RUNNING " + phase : "stopped") + " | area=" + (areaOn ? "x " + areaX1 + ".." + areaX2 + ", z " + areaZ1 + ".." + areaZ2 + ", y " + areaY1 + ".." + areaY2 : "off") + " | lava=" + lavaCount + "/" + lavaLimit + " | zone=\"" + (zoneGuard ? zoneText : "off") + "\" in=" + zoneOk + " | hits=" + hits + " holes=" + holesPlaced + " missed=" + holeMisses + " holeTime=" + String.format(Locale.ROOT, "%.1fs", holeTimeSec) + (holeAuto ? " (auto, " + holeSamples + " samples)" : " (manual)") + " learned[hit->hole=" + String.format(Locale.ROOT, "%.2f", hitToHoleSec) + "s register=" + String.format(Locale.ROOT, "%.2f", useLatencySec) + "s cooldown=" + String.format(Locale.ROOT, "%.1f", cooldownSec) + "s lead=" + String.format(Locale.ROOT, "%.2f", holeLeadSec) + "s n=" + timingSamples + "]" + " kills=" + kills + " ready=" + (abilityReady(System.currentTimeMillis()) ? "yes" : "no") + (readyAfterSec > 0 ? String.format(Locale.ROOT, "(%.1fs)", readyAfterSec) : "") + " caught=" + caughtMsgs + " shards=" + shards + (holeOut ? " [hole out]" : "") + " holeTimer="
+        return (running ? "RUNNING " + phase : "stopped") + " | movement=" + Movement.mode(ID).label + " | area=" + (areaOn ? "x " + areaX1 + ".." + areaX2 + ", z " + areaZ1 + ".." + areaZ2 + ", y " + areaY1 + ".." + areaY2 : "off") + " | lava=" + lavaCount + "/" + lavaLimit + " | zone=\"" + (zoneGuard ? zoneText : "off") + "\" in=" + zoneOk + " | hits=" + hits + " holes=" + holesPlaced + " missed=" + holeMisses + " holeTime=" + String.format(Locale.ROOT, "%.1fs", holeTimeSec) + (holeAuto ? " (auto, " + holeSamples + " samples)" : " (manual)") + " learned[hit->hole=" + String.format(Locale.ROOT, "%.2f", hitToHoleSec) + "s register=" + String.format(Locale.ROOT, "%.2f", useLatencySec) + "s cooldown=" + String.format(Locale.ROOT, "%.1f", cooldownSec) + "s lead=" + String.format(Locale.ROOT, "%.2f", holeLeadSec) + "s n=" + timingSamples + "]" + " kills=" + kills + " ready=" + (abilityReady(System.currentTimeMillis()) ? "yes" : "no") + (readyAfterSec > 0 ? String.format(Locale.ROOT, "(%.1fs)", readyAfterSec) : "") + " caught=" + caughtMsgs + " shards=" + shards + (holeOut ? " [hole out]" : "") + " holeTimer="
                 + (holeEndsAt > System.currentTimeMillis() ? String.format("%.1fs left", (holeEndsAt - System.currentTimeMillis()) / 1000.0) : "idle")
                 + " | zombies in view=" + lastCands.size() + " | mob=\"" + mobFilter + "\" axe=\"" + axeName
                 + "\" hole=\"" + holeName + "\" golden=" + golden;

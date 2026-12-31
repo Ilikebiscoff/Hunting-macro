@@ -2,7 +2,7 @@ package com.nablzz.addons;
 
 import net.minecraft.client.Minecraft;
 
-/** The "Avoid list" module of the settings screen: one list for every macro. */
+/** The avoid list (one for every macro). Its page is a tab of the Safety module; this module only points there. */
 public final class AvoidModule implements Feature {
     @Override
     public String id() {
@@ -48,10 +48,30 @@ public final class AvoidModule implements Feature {
     }
 
     @Override
+    public String category() {
+        return "Tools";
+    }
+
+    @Override
+    public String description() {
+        return "Players you never want to share a lobby with (on the Safety page).";
+    }
+
+    @Override
     public void buildScreen(NablzzScreen.Builder ui) {
         ui.tab("Players", "P");
+        ui.section("Moved");
+        ui.info("Players", "Names on the list.", () -> AvoidPlayers.LIST.list().size() + " on the list", Ui.TEXT);
+        ui.button("Avoid list", "It is now the tab \"Avoid players\" of the Safety page.", "Open Safety", true, () -> {
+            ui.closeScreen();
+            NablzzAddons.openGui("safety");
+        });
+    }
+
+    /** The rows of the avoid list, for the tab on the Safety page. */
+    public static void addRows(NablzzScreen.Builder ui) {
         ui.section("Avoid list (all macros)");
-        ui.note("Players you never want to share a lobby with. Glowing Mushrooms leaves for a new lobby, Galatea Mudworm swaps lobby, Miner Zombie Hunting stops. Fusion Machine does not care about the lobby.");
+        ui.note("Players you never want to share a lobby with. Glowing Mushrooms leaves for a new lobby, Galatea Mudworm swaps lobby, Flint follows its own lobby settings, Miner Zombie Hunting stops.");
         ui.toggle("Check the tab list", "While a macro runs, look for these names in the tab list every second.", () -> AvoidPlayers.enabled, v -> {
             AvoidPlayers.enabled = v;
             Prefs.save();

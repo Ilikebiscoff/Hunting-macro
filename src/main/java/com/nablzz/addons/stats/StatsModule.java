@@ -34,6 +34,16 @@ public final class StatsModule implements Feature {
     }
 
     @Override
+    public String description() {
+        return "Every run of every macro, with rates per hour and averages.";
+    }
+
+    @Override
+    public String category() {
+        return "Tools";
+    }
+
+    @Override
     public boolean hasRunButton() {
         return false;
     }

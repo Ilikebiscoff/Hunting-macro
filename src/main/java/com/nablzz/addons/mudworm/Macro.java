@@ -8,6 +8,9 @@ import com.nablzz.addons.mudworm.SpotScanner;
 import com.nablzz.addons.mudworm.path.Cell;
 import com.nablzz.addons.mudworm.path.Pathfinder;
 import com.nablzz.addons.mudworm.path.WorldCache;
+import com.nablzz.addons.movement.MoveMode;
+import com.nablzz.addons.movement.Movement;
+import com.nablzz.addons.safety.Safety;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -57,6 +60,7 @@ public final class Macro {
         t.setDaemon(true);
         return t;
     });
+    private final GroundWalk ground = new GroundWalk(this.cache, this.exec);
     private boolean running;
     private Stage stage = Stage.CHOOSE;
     private String status = "Stopped";
@@ -130,7 +134,6 @@ public final class Macro {
     public int warps;
     public int floorDrops;
     public int shards;
-    private Vec3 lastPos;
     private static final double WALLED_PENALTY = 25.0;
     private final Map<BlockPos, long[]> exposedCache = new HashMap<BlockPos, long[]>();
 
@@ -153,6 +156,20 @@ public final class Macro {
         return this.steps;
     }
 
+    /** What is left of the way on foot; empty when not walking to a spot. */
+    public List<Vec3> groundPath() {
+        return this.stage == Stage.WALK ? this.ground.ahead() : List.of();
+    }
+
+    /** The shared Mover is teleporting: the camera, hotbar and keys are not ours now. */
+    public boolean teleporting() {
+        return this.ground.busy();
+    }
+
+    private static MoveMode mode() {
+        return Movement.mode("mudworm");
+    }
+
     public int stepIdx() {
         return this.stepIdx;
     }
@@ -170,7 +187,7 @@ public final class Macro {
         }
         if (++this.avoidSwaps > Config.giveUpAfter) {
             this.avoidSwaps = 0;
-            this.stop(mc, who + " keeps showing up after " + Config.giveUpAfter + " lobby swaps");
+            this.problem(mc, who + " keeps showing up after " + Config.giveUpAfter + " lobby swaps");
             return;
         }
         Chat.msg(who + " is in this lobby - swapping lobby (" + this.avoidSwaps + "/" + Config.giveUpAfter + ").");
@@ -181,8 +198,8 @@ public final class Macro {
         if (this.running || mc.player == null) {
             return;
         }
-        if (Macro.aotvSlot(mc.player) < 0) {
-            Chat.msg("Put an Aspect of the Void with Ether Transmission in your hotbar first.");
+        if (Macro.mode() == MoveMode.ETHERWARP && Macro.aotvSlot(mc.player) < 0) {
+            Chat.msg("Put an Aspect of the Void with Ether Transmission in your hotbar first, or pick another way to move in the Movement tab.");
             return;
         }
         if (Config.canyon && !Config.canyonSet()) {
@@ -196,10 +213,10 @@ public final class Macro {
         }
         Chat.msg("Zone: " + Config.zoneName() + " - lobby swap " + Config.cmdText(Config.swapCmds()) + ", hub routine " + Config.cmdText(Config.hubCmds()) + ", stuck /" + Config.stuckCommandNow() + ".");
         this.running = true;
+        this.ground.newRun();
         this.startLevel = mc.level;
         this.stage = Stage.CHOOSE;
         this.runStart = System.currentTimeMillis();
-        this.lastPos = mc.player.position();
         this.skipUntil.clear();
         this.planFails.clear();
         this.avoid.clear();
@@ -218,12 +235,19 @@ public final class Macro {
         Chat.msg("Started. Hypixel bans macros - you use this at your own risk.");
     }
 
+    /** Gives up: tells the shared safety, which stops every macro and alerts if that is switched on, and stops in any case. */
+    private void problem(Minecraft mc, String why) {
+        Safety.trigger(Safety.Event.MACRO_PROBLEM, "Mudworm: " + why);
+        this.stop(mc, why);
+    }
+
     public void stop(Minecraft mc, String why) {
         if (!this.running) {
             return;
         }
         this.running = false;
         this.runMs += System.currentTimeMillis() - this.runStart;
+        this.ground.stop(mc);
         Macro.release(mc);
         this.cancelPlan();
         this.steps = new ArrayList<Pathfinder.Step>();
@@ -301,6 +325,7 @@ public final class Macro {
             if (this.warping) {
                 this.startLevel = mc.level;
             } else {
+                Safety.trigger(Safety.Event.WORLD_CHANGE, "Mudworm: the world changed");
                 this.stop(mc, "the world changed (warp / lobby swap)");
                 return;
             }
@@ -326,6 +351,7 @@ public final class Macro {
             if (this.deferCmd != null) {
                 this.status = "Warp cooldown: /" + this.deferCmd + " in " + Math.max(0L, (this.deferAt - now) / 1000L + 1L) + " s";
                 if (now >= this.deferAt) {
+                    Safety.expectTeleport(15_000L);
                     p.connection.sendCommand(this.deferCmd);
                     this.lastCmdAt = now;
                     this.deferCmd = null;
@@ -358,33 +384,31 @@ public final class Macro {
         if (now < this.resumeAt) {
             this.status = "Settling";
             Macro.release(mc);
-            this.lastPos = pos;
             return;
         }
         if (!this.pendingQ.isEmpty()) {
             this.status = "Refreshing lobby: /" + this.pendingQ.peek() + " in " + Math.max(0L, (this.sendPendingAt - now) / 1000L + 1L) + " s";
             Macro.release(mc);
-            this.lastPos = pos;
             if (now >= this.sendPendingAt) {
                 String c = this.pendingQ.poll();
                 this.beginWarp(mc, p, now, c);
             }
             return;
         }
-        if (this.lastPos != null && pos.distanceTo(this.lastPos) > 6.0 && this.stage != Stage.WARP_WAIT && Config.stopOnForeignTeleport) {
-            this.lastPos = pos;
-            this.stop(mc, "something teleported you (staff check?)");
-            return;
-        }
-        this.lastPos = pos;
         if (mc.gui.screen() != null && !com.nablzz.addons.arcade.Arcade.isArcade(mc.gui.screen())) {
+            if (this.stage == Stage.WALK) {
+                this.leaveWalk(mc);
+            }
             Macro.release(mc);
             this.status = "Paused (screen open)";
             return;
         }
         this.skipUntil.values().removeIf(t -> t < now);
         this.terrainWait = false;
-        this.nukeNearby(mc, p, now);
+        if (!this.ground.busy()) {
+            this.nukeNearby(mc, p, now);
+        }
+        this.checkMode(mc);
         switch (this.stage.ordinal()) {
             case 0: {
                 this.choose(mc, p, now);
@@ -416,6 +440,10 @@ public final class Macro {
             }
             case 7: {
                 this.scoot(mc, p, now);
+                break;
+            }
+            case 8: {
+                this.walk(mc, p, now);
             }
         }
         if (this.stage != this.loggedStage) {
@@ -433,7 +461,6 @@ public final class Macro {
         this.stepIdx = 0;
         this.goal = null;
         this.stage = Stage.CHOOSE;
-        this.lastPos = pos;
         this.moveRef = pos;
         this.moveRefAt = now;
         this.avoid.clear();
@@ -464,7 +491,7 @@ public final class Macro {
         if (++this.warpsSinceSpot > Config.stuckHubAfter) {
             this.warpsSinceSpot = 0;
             if (++this.refreshesInARow > Config.giveUpAfter) {
-                this.stop(mc, "still stuck after " + Config.giveUpAfter + " lobby changes");
+                this.problem(mc, "still stuck after " + Config.giveUpAfter + " lobby changes");
                 return;
             }
             java.util.List<String> hub = Config.hubCmds();
@@ -486,6 +513,7 @@ public final class Macro {
     private int cmdRetries;
 
     private void beginWarp(Minecraft mc, LocalPlayer p, long now, String cmd) {
+        this.ground.stop(mc);
         Macro.release(mc);
         this.cancelPlan();
         this.steps = new ArrayList<Pathfinder.Step>();
@@ -497,6 +525,7 @@ public final class Macro {
             this.deferCmd = cmd;
             this.deferAt = at;
         } else {
+            Safety.expectTeleport(15_000L);
             p.connection.sendCommand(cmd);
             this.lastCmdAt = now;
         }
@@ -557,7 +586,7 @@ public final class Macro {
             return false;
         }
         if (++this.refreshesInARow > Config.giveUpAfter) {
-            this.stop(mc, "the last " + Config.giveUpAfter + " lobbies all had fewer than " + Config.minSpots + " spots - lower /mudworm minspots");
+            this.problem(mc, "the last " + Config.giveUpAfter + " lobbies all had fewer than " + Config.minSpots + " spots - lower /mudworm minspots");
             return true;
         }
         Chat.msg("Only " + n + " spots in this lobby (minimum " + Config.minSpots + ") - refreshing (" + Config.zoneName() + "): " + Config.cmdText(Config.swapCmds()));
@@ -571,7 +600,7 @@ public final class Macro {
         this.replans = 0;
         this.routeRounds = 0;
         this.approaching = null;
-        if (now < this.etherOffUntil) {
+        if (now < this.etherOffUntil && Macro.mode() == MoveMode.ETHERWARP) {
             this.terrainWait = true;
             this.status = "Etherwarp not working - waiting";
             return;
@@ -606,7 +635,7 @@ public final class Macro {
         if (spot != null) {
             this.goal = Pathfinder.Goal.spot(spot);
             this.patrolPoint = null;
-            this.beginPlan(mc, p, now);
+            this.travel(mc, p, now);
             return;
         }
         this.terrainWait = true;
@@ -776,11 +805,87 @@ public final class Macro {
         return true;
     }
 
+    /** Sets out for the goal in the chosen way: etherwarp hops, or over the ground. */
+    private void travel(Minecraft mc, LocalPlayer p, long now) {
+        MoveMode m = Macro.mode();
+        boolean canHop = m == MoveMode.ETHERWARP || m == MoveMode.MIX && now >= this.etherOffUntil && Macro.aotvSlot(p) >= 0;
+        if (canHop) {
+            this.beginPlan(mc, p, now);
+        } else {
+            this.beginWalk(mc, p, now);
+        }
+    }
+
+    /** The hops do not get there: the mix goes on over the ground, else the spot is skipped. */
+    private void noHops(Minecraft mc, LocalPlayer p, long now) {
+        if (Macro.mode() == MoveMode.MIX && this.goal != null && this.goal.spot() != null) {
+            this.beginWalk(mc, p, now);
+            return;
+        }
+        this.skipGoal(now);
+        this.stage = Stage.CHOOSE;
+    }
+
+    private void beginWalk(Minecraft mc, LocalPlayer p, long now) {
+        this.cancelPlan();
+        this.steps = new ArrayList<Pathfinder.Step>();
+        this.stepIdx = 0;
+        Macro.release(mc);
+        this.ground.start(p, this.goal.spot(), now);
+        this.aim.precise();
+        this.aim.setTarget(p.getYRot(), p.getXRot(), 400.0f, 0.8f);
+        this.stage = Stage.WALK;
+        this.status = this.ground.status();
+        Chat.log("On foot from " + p.blockPosition().toShortString() + " to " + this.describeGoal());
+    }
+
+    private void leaveWalk(Minecraft mc) {
+        this.ground.stop(mc);
+        Macro.release(mc);
+        this.aim.loose();
+        this.stage = Stage.CHOOSE;
+    }
+
+    private void walk(Minecraft mc, LocalPlayer p, long now) {
+        if (!this.ground.busy()) {
+            if (this.goalGone()) {
+                this.leaveWalk(mc);
+                return;
+            }
+            BlockPos near = this.spotInReach(mc, p);
+            if (near != null) {
+                this.leaveWalk(mc);
+                this.goal = Pathfinder.Goal.spot(near);
+                this.enterDig(now);
+                return;
+            }
+        }
+        GroundWalk.State st = this.ground.tick(mc, p, this.aim, now);
+        this.status = this.ground.status();
+        if (st == GroundWalk.State.FAILED) {
+            Chat.debug("On foot to " + this.describeGoal() + ": " + this.ground.why() + " - going for the next one.");
+            this.leaveWalk(mc);
+            this.skipGoal(now);
+        }
+    }
+
+    /** The movement setting was changed while on the way: start again in the new way. */
+    private void checkMode(Minecraft mc) {
+        if (this.stage == Stage.WALK && Macro.mode() == MoveMode.ETHERWARP) {
+            this.leaveWalk(mc);
+        } else if ((this.stage == Stage.PLAN || this.stage == Stage.FOLLOW || this.stage == Stage.WARP_PREP) && !Macro.mode().ether()) {
+            this.cancelPlan();
+            Macro.release(mc);
+            this.aim.loose();
+            this.stage = Stage.CHOOSE;
+        }
+    }
+
     private void beginPlan(Minecraft mc, LocalPlayer p, long now) {
         this.cancelPlan();
         int slot = Macro.aotvSlot(p);
         if (slot < 0) {
-            this.stop(mc, "no Aspect of the Void with Ether Transmission in the hotbar");
+            this.problem(mc, "no Aspect of the Void with Ether Transmission in the hotbar");
             return;
         }
         double range = Etherwarp.range(p.getInventory().getItem(slot));
@@ -828,9 +933,8 @@ public final class Macro {
             return;
         }
         this.cancelPlan();
-        Chat.debug("No way to " + this.describeGoal() + " - going for the next one.");
-        this.skipGoal(now);
-        this.stage = Stage.CHOOSE;
+        Chat.debug("No way to " + this.describeGoal() + (Macro.mode() == MoveMode.MIX ? " by etherwarp - trying the ground." : " - going for the next one."));
+        this.noHops(mc, p, now);
     }
 
     private void replan(Minecraft mc, LocalPlayer p, long now, String why) {
@@ -838,11 +942,10 @@ public final class Macro {
         Macro.release(mc);
         this.aim.loose();
         if (++this.replans > 4) {
-            this.skipGoal(now);
-            this.stage = Stage.CHOOSE;
+            this.noHops(mc, p, now);
             return;
         }
-        this.beginPlan(mc, p, now);
+        this.travel(mc, p, now);
     }
 
     private void skipGoal(long now) {
@@ -909,9 +1012,8 @@ public final class Macro {
                 if (Macro.clickPoint((Level)mc.level, p, p.getEyePosition(), this.goal.spot()) != null) {
                     this.enterDig(now);
                 } else if (++this.routeRounds > 6) {
-                    Chat.debug("Still not in reach after 6 routes - skipping this spot for a minute.");
-                    this.skipGoal(now);
-                    this.stage = Stage.CHOOSE;
+                    Chat.debug("Still not in reach after 6 routes.");
+                    this.noHops(mc, p, now);
                 } else {
                     this.beginPlan(mc, p, now);
                 }
@@ -940,7 +1042,12 @@ public final class Macro {
         Macro.stopMoving(mc);
         int slot = Macro.aotvSlot(p);
         if (slot < 0) {
-            this.stop(mc, "no Aspect of the Void with Ether Transmission in the hotbar");
+            if (Macro.mode() == MoveMode.MIX) {
+                Macro.release(mc);
+                this.noHops(mc, p, now);
+                return;
+            }
+            this.problem(mc, "no Aspect of the Void with Ether Transmission in the hotbar");
             return;
         }
         if (p.getInventory().getSelectedSlot() != slot) {
@@ -996,6 +1103,7 @@ public final class Macro {
         if (hit != null && hit.distSqr((Vec3i)this.shot.target()) <= 100.0 && Etherwarp.coneSafe(live, eye, yaw, pitch, range)) {
             this.warpFrom = p.position();
             this.warpAt = now;
+            Safety.expectTeleport(1500L);
             if (Config.blatant) {
                 float oy = p.getYRot();
                 float op = p.getXRot();
@@ -1023,7 +1131,6 @@ public final class Macro {
         Macro.stopMoving(mc);
         mc.options.keyShift.setDown(true);
         if (p.position().distanceTo(this.warpFrom) > 1.5) {
-            this.lastPos = p.position();
             BlockPos land = this.shot.landing();
             double off = Math.hypot((double)land.getX() + 0.5 - p.getX(), (double)land.getZ() + 0.5 - p.getZ());
             this.warpFails = 0;
@@ -1051,6 +1158,11 @@ public final class Macro {
                 this.warpFails = 0;
                 this.etherOffUntil = now + 10000L;
                 Macro.release(mc);
+                if (Macro.mode() == MoveMode.MIX) {
+                    Chat.msg("Etherwarp did nothing 3 times (mana? item?) - going over the ground for 10 s.");
+                    this.stage = Stage.CHOOSE;
+                    return;
+                }
                 if (Config.unstuckWarp) {
                     this.stuckWarp(mc, p, now, "Etherwarp did nothing 3 times");
                     return;
@@ -1358,6 +1470,7 @@ public final class Macro {
         b.append("goal: ").append(this.describeGoal()).append("   patrolPoint: ").append(this.patrolPoint == null ? "none" : this.patrolPoint.toShortString()).append('\n');
         b.append("planner: ").append((String)(this.planner == null ? "idle" : String.valueOf((Object)this.planner.state()) + " (" + this.planner.expansions() + " expansions)")).append('\n');
         b.append("last plan: ").append(this.lastPlanReport).append('\n');
+        b.append("movement: ").append(Macro.mode()).append("   ground plan: ").append(this.ground.stats()).append("   last walk given up: ").append(this.ground.why().isEmpty() ? "no" : this.ground.why()).append('\n');
         b.append("steps: ").append(this.steps.size()).append("   stepIdx: ").append(this.stepIdx).append('\n');
         int i = 0;
         for (Pathfinder.Step st : this.steps) {
@@ -1486,7 +1599,8 @@ public final class Macro {
         WARP_WAIT,
         DIG,
         DIG_WAIT,
-        SCOOT;
+        SCOOT,
+        WALK;
 
     }
 }

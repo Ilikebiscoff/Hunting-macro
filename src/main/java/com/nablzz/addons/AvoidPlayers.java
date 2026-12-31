@@ -2,17 +2,19 @@ package com.nablzz.addons;
 
 import com.nablzz.addons.mudworm.Macro;
 import com.nablzz.addons.mushroom.AvoidList;
+import com.nablzz.addons.safety.Safety;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Set;
 
 /**
  * The avoid list for every macro: names of players you don't want to share a lobby with (friends, other macroers).
- * Glowing Mushrooms checks it itself (its fail-safe); this class adds the same check for the other lobby-bound macros
- * while they run: Galatea Mudworm swaps lobby, Miner Zombie Hunting stops.
+ * Glowing Mushrooms and Flint check it themselves; this class adds the same check for the other lobby-bound macros
+ * while they run: Galatea Mudworm swaps lobby, the others are stopped by the safety section.
  */
 public final class AvoidPlayers {
     private AvoidPlayers() {}
@@ -21,6 +23,8 @@ public final class AvoidPlayers {
     public static volatile boolean enabled = true;
 
     public static final AvoidList LIST = load();
+    /** Macros that change lobby by themselves when a listed player is around. */
+    private static final Set<String> SWAPS_ITSELF = Set.of("mushroom", "mudworm", "flint");
     private static int ticks;
 
     private static AvoidList load() {
@@ -46,10 +50,11 @@ public final class AvoidPlayers {
             m.avoidClear();
             return;
         }
-        Feature hunt = Features.byId("minerzombie");
-        if (hunt != null && hunt.isRunning()) {
-            Notify.msg(who + " is in this lobby - Miner Zombie Hunting stopped. Change lobby, then start it again.");
-            hunt.stop(mc);
+        for (Feature f : Features.all()) {
+            if (f.moves() && f.isRunning() && !SWAPS_ITSELF.contains(f.id())) {
+                Safety.trigger(Safety.Event.AVOIDED_PLAYER, who + " is in this lobby. Change lobby, then start again");
+                break;
+            }
         }
         if (m.running()) m.avoidSwap(mc, who);
     }

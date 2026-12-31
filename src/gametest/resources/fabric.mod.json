@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "nablzzaddons-test",
+  "version": "1.0.0",
+  "name": "Nablzz Addons tests",
+  "environment": "*",
+  "entrypoints": { "fabric-client-gametest": ["com.nablzz.addons.test.NablzzClientTest"] }
+}

@@ -9,8 +9,10 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
@@ -20,8 +22,9 @@ import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 /**
- * The settings screen of Nablzz Addons: modules (Hunting, Mushroom, General) along the top, tabs in the sidebar,
- * cards with toggles / sliders / text boxes, live dashboards.
+ * The screen of Nablzz Addons: the start page (all features as cards, grouped by island or category, with a search) and
+ * one module per feature. Modules are in the sidebar, the tabs of a module along the top, and a tab has cards with
+ * toggles / sliders / text boxes and live dashboards.
  * Everything is drawn by hand (no vanilla widgets) so it can have its own look. While it is open the macro
  * pauses (the game does not), so close it to let the macro move.
  */
@@ -33,7 +36,7 @@ public class NablzzScreen extends Screen {
 
     private final long openedAt = System.nanoTime();
     private final List<Module> modules = new ArrayList<>();
-    private int module;
+    private int module, shownModule = -1;
     private float tabY = -1;
     private float sideScroll;
     private long lastFrame;
@@ -44,20 +47,54 @@ public class NablzzScreen extends Screen {
     private String hint = "";
     /** A long tip near the mouse (wrapped); set by tables and charts, drawn last. */
     private String tooltip = "";
-        private int wx, wy, ww, wh, vx, vy, vw, vh;
+    private int wx, wy, ww, wh, vx, vy, vw, vh;
+
+    // start page
+    /** What can be clicked on the start page; made again every frame. */
+    private final List<Hit> hits = new ArrayList<>();
+    private String query = "", foundFor = "";
+    private List<Found> found = List.of();
+    private final Field search = new Field(false, 120, () -> query, v -> {
+        query = v;
+        scrollTarget = 0;
+    }, "Search features and settings");
+    /** The group of the current island opens by itself, whatever was folded up before; folding it lasts until the screen closes. */
+    private boolean hereClosed;
+    /** The setting the search jumped to blinks for a moment. */
+    private Row markRow;
+    private long markUntil;
+
+    private record Hit(int x, int y, int w, int h, Runnable action) {}
+
+    private record Found(Module md, int tab, Section sec, Row row) {}
 
     public NablzzScreen(String startModule) {
         super(Component.literal("Nablzz Addons"));
+        search.quiet = true;
+        search.enter = this::openFirst;
+        Module home = new Module(NablzzAddons.HOME, "Home");
+        modules.add(home);
+        home.tabs.add(new Tab("Home", "H"));
+        home.running = () -> Features.running() != null;
+        home.status = NablzzScreen::runningName;
         for (Feature f : Features.all()) {
             Module md = new Module(f.id(), f.name());
             modules.add(md);
             md.running = f::isRunning;
             md.status = f::status;
             md.toggle = f.hasRunButton() ? () -> toggleFeature(f) : null;
-            f.buildScreen(new Builder(md));
+            try {
+                f.buildScreen(new Builder(md));
+            } catch (RuntimeException e) { // the rest of the screen must still open
+                Report.event("[Nablzz] settings of " + f.name() + " failed: " + e);
+                Builder b = new Builder(md);
+                b.tab("Problem", "!");
+                b.section("Settings could not be shown");
+                b.note(e + ". Please send /nablzz report.");
+            }
         }
         buildGeneral();
-        module = modules.size() - 1; // General, unless the id matches a feature
+        // module 0, the start page, unless the id matches another one
         for (int i = 0; i < modules.size(); i++) if (modules.get(i).id.equals(startModule)) module = i;
     }
 
@@ -69,6 +106,25 @@ public class NablzzScreen extends Screen {
                 scroll = scrollTarget = 0;
                 return;
             }
+        }
+    }
+
+    private static String runningName() {
+        Feature f = Features.running();
+        return f == null ? "Idle" : f.name();
+    }
+
+    private boolean onHome() {
+        return module == 0;
+    }
+
+    private void openModule(String id) {
+        for (int i = 0; i < modules.size(); i++) {
+            if (!modules.get(i).id.equals(id)) continue;
+            blur();
+            module = i;
+            scroll = scrollTarget = 0;
+            return;
         }
     }
 
@@ -96,7 +152,6 @@ public class NablzzScreen extends Screen {
         com.nablzz.addons.arcade.Arcade.forget();
         blur();
         saveAll();
-        NablzzAddons.rememberModule(mod().id);
         super.onClose();
     }
 
@@ -112,23 +167,20 @@ public class NablzzScreen extends Screen {
     private void buildGeneral() {
         Module md = new Module(NablzzAddons.GENERAL, "General");
         modules.add(md);
-        md.running = () -> {
-            for (Feature f : Features.all()) if (f.isRunning()) return true;
-            return false;
-        };
-        md.status = () -> {
-            for (Feature f : Features.all()) if (f.isRunning()) return f.name();
-            return "Idle";
-        };
+        md.running = () -> Features.running() != null;
+        md.status = NablzzScreen::runningName;
         Builder ui = new Builder(md);
 
         // ---- Overview
         ui.tab("Overview", "O");
         ui.section("Macros");
         for (Feature f : Features.all()) {
+            if (!f.hasRunButton()) continue;
             ui.info(f.name(), "State of this macro.", () -> f.isRunning() ? "running - " + f.status() : "stopped", Ui.TEXT);
         }
         ui.button("Stop everything", "Stops every macro.", "Stop all", false, () -> Features.stopAll(Minecraft.getInstance()));
+        ui.button("Panic", "Stops every macro at once and lets go of all keys. Same as the panic key and /nablzz panic.", "Panic", false,
+                com.nablzz.addons.safety.Safety::panic);
         ui.note("Only one macro runs at a time: starting one stops the other.");
 
         // ---- Appearance
@@ -156,8 +208,8 @@ public class NablzzScreen extends Screen {
         ui.button("Check for update", "Looks at the latest build on GitHub.", "Check", true, () -> Updater.run(false, false));
         ui.button("Download update", "Downloads the newest jar into your mods folder (hash-checked). Restart the game afterwards.", "Download", true, () -> Updater.run(false, true));
         ui.section("About");
-        ui.note("Open this screen with Right Shift (change it in Controls under \"Nablzz Addons\"), /nablzz, /hunt or /glowing. "
-                + "The running macro pauses while this screen is open - close it to let it run. /hunt help and /glowing help list every command.");
+        ui.note("Open this screen with Right Shift (change it in Controls under \"Nablzz Addons\") or /nablzz. "
+                + "The running macro pauses while this screen is open - close it to let it run. /nablzz help lists the commands.");
         ui.note("Heads-up: automating the game on Hypixel breaks their rules and can get your account banned. Use at your own risk.");
     }
 
@@ -307,8 +359,9 @@ public class NablzzScreen extends Screen {
         } else {
             saveAll();
             f.start(mc);
-            if (f.isRunning()) onClose(); // the macro pauses while a screen is open
-            else flash("Could not start - see the chat for why.");
+            if (f.isRunning()) {
+                if (!Features.isVisual(f)) onClose(); // the macro pauses while a screen is open
+            } else flash("Could not start - see the chat for why.");
         }
     }
 
@@ -410,6 +463,12 @@ public class NablzzScreen extends Screen {
         int listTop = ty, listBot = wy + wh - 34;
         float maxScroll = Math.max(0, modules.size() * (th + 3) - (listBot - listTop));
         sideScroll = Math.max(0, Math.min(maxScroll, sideScroll));
+        if (shownModule != module) { // selected from the start page: bring it into view
+            shownModule = module;
+            int at = module * (th + 3);
+            sideScroll = Math.max(at + th + 3 - (listBot - listTop), Math.min(at, sideScroll));
+            sideScroll = Math.max(0, Math.min(maxScroll, sideScroll));
+        }
         float target = ty + module * (th + 3) - sideScroll;
         if (tabY < 0) tabY = target;
         tabY = Ui.approach(tabY, target, 900f);
@@ -424,10 +483,14 @@ public class NablzzScreen extends Screen {
             n.hov = Ui.approach(n.hov, hov ? 1f : 0f, 8f);
             boolean sel = i == module;
             if (!sel && n.hov > 0) Ui.rr(g, wx + 8, y, SIDE - 14, th, 5, Ui.withAlpha(0xFFFFFF, (int) (10 * n.hov)));
+            Ui.text(g, Ui.fit(n.name, SIDE - 44), wx + 29, y + 8, sel ? Ui.TEXT : Ui.mix(Ui.MUTED, Ui.TEXT, n.hov));
+            if (i == 0) {
+                Ui.icon(g, Ui.ICON_HOME, wx + 17, y + 8, sel ? Ui.accent : Ui.MUTED);
+                continue;
+            }
             boolean on = n.running.getAsBoolean();
             float pulse = on ? 0.65f + 0.35f * (float) Math.sin(System.currentTimeMillis() / 220.0) : 1f;
             Ui.rr(g, wx + 17, y + 9, 6, 6, 3, Ui.mix(Ui.SIDEBAR, on ? Ui.GOOD : Ui.DIM, pulse));
-            Ui.text(g, Ui.fit(n.name, SIDE - 44), wx + 29, y + 8, sel ? Ui.TEXT : Ui.mix(Ui.MUTED, Ui.TEXT, n.hov));
         }
         g.disableScissor();
         if (maxScroll > 0) { // a hint that there is more
@@ -447,9 +510,25 @@ public class NablzzScreen extends Screen {
     }
 
     private int navX(int i) {
-        int x = vx;
+        int x = vx - (int) mod().navScroll;
         for (int k = 0; k < i; k++) x += navW(k) + 4;
         return x;
+    }
+
+    private int navRight() {
+        return closeX() - 10;
+    }
+
+    /** More tabs than fit: the header scrolls (mouse wheel), and the selected tab is always brought into view. */
+    private void scrollNav(Module md) {
+        int avail = navRight() - vx;
+        int total = navX(md.tabs.size()) + (int) md.navScroll - vx - 4;
+        if (md.shownTab != md.tab) {
+            md.shownTab = md.tab;
+            int left = navX(md.tab) + (int) md.navScroll - vx;
+            md.navScroll = Math.max(left + navW(md.tab) - avail + 12, Math.min(left - 12, md.navScroll));
+        }
+        md.navScroll = Math.max(0, Math.min(Math.max(0, total - avail), md.navScroll));
     }
 
     /** Header: the tabs of the selected feature, the status of the macro and the close button. */
@@ -458,17 +537,9 @@ public class NablzzScreen extends Screen {
         Module md = mod();
         boolean run = md.running.getAsBoolean();
 
-        for (int i = 0; i < md.tabs.size(); i++) {
-            Tab t = md.tabs.get(i);
-            int nx = navX(i), nw = navW(i);
-            boolean sel = i == md.tab, hov = Ui.in(mx, my, nx, wy + 8, nw, HEADER - 8);
-            t.hov = Ui.approach(t.hov, hov ? 1f : 0f, 8f);
-            if (hov && !sel) Ui.rr(g, nx, wy + 8, nw, 22, 5, Ui.withAlpha(0xFFFFFF, 12));
-            if (sel) {
-                Ui.rr(g, nx, wy + 8, nw, 22, 5, Ui.mix(Ui.WINDOW, Ui.accent, 0.16f));
-                Ui.rr(g, nx + 6, wy + HEADER - 3, nw - 12, 2, 1, Ui.accent);
-            }
-            Ui.textC(g, t.name, nx + nw / 2, wy + 15, sel ? Ui.TEXT : Ui.mix(Ui.MUTED, Ui.TEXT, t.hov));
+        if (!onHome()) {
+            scrollNav(md);
+            drawTabs(g, mx, my, md);
         }
 
         int cx = closeX(), cy = wy + 10;
@@ -480,12 +551,39 @@ public class NablzzScreen extends Screen {
         String st = md.status.get();
         int pw = Ui.tw(st) + 24;
         int px = cx - 8 - pw;
-        if (px > navX(md.tabs.size()) + 4) {
+        boolean pill = px > (onHome() ? vx + 160 : navX(md.tabs.size()) + 4);
+        if (pill) {
             Ui.rr(g, px, wy + 10, pw, 14, 7, Ui.CARD);
             float pulse = run ? 0.65f + 0.35f * (float) Math.sin(System.currentTimeMillis() / 220.0) : 1f;
             Ui.rr(g, px + 7, wy + 14, 6, 6, 3, Ui.mix(Ui.CARD, run ? Ui.GOOD : Ui.BAD, pulse));
             Ui.text(g, st, px + 17, wy + 13, Ui.TEXT);
         }
+        if (onHome()) {
+            Ui.icon(g, Ui.ICON_SEARCH, vx + 2, wy + 14, search.focused ? Ui.accent : Ui.MUTED);
+            search.x = vx + 14;
+            search.y = wy + 10;
+            search.w = Math.min(240, (pill ? px : cx) - 8 - search.x);
+            search.draw(g, mx, my);
+        }
+    }
+
+    private void drawTabs(GuiGraphicsExtractor g, int mx, int my, Module md) {
+        g.enableScissor(vx, wy + 1, navRight(), wy + HEADER);
+        for (int i = 0; i < md.tabs.size(); i++) {
+            Tab t = md.tabs.get(i);
+            int nx = navX(i), nw = navW(i);
+            boolean sel = i == md.tab, hov = mx >= vx && mx < navRight() && Ui.in(mx, my, nx, wy + 8, nw, HEADER - 8);
+            t.hov = Ui.approach(t.hov, hov ? 1f : 0f, 8f);
+            if (hov && !sel) Ui.rr(g, nx, wy + 8, nw, 22, 5, Ui.withAlpha(0xFFFFFF, 12));
+            if (sel) {
+                Ui.rr(g, nx, wy + 8, nw, 22, 5, Ui.mix(Ui.WINDOW, Ui.accent, 0.16f));
+                Ui.rr(g, nx + 6, wy + HEADER - 3, nw - 12, 2, 1, Ui.accent);
+            }
+            Ui.textC(g, t.name, nx + nw / 2, wy + 15, sel ? Ui.TEXT : Ui.mix(Ui.MUTED, Ui.TEXT, t.hov));
+        }
+        g.disableScissor();
+        if (md.navScroll > 0) Ui.text(g, "<", vx - 7, wy + 15, Ui.DIM);
+        if (navX(md.tabs.size()) - 4 > navRight()) Ui.text(g, ">", navRight() + 2, wy + 15, Ui.DIM);
     }
 
     private void layoutTab(Tab t) {
@@ -504,13 +602,275 @@ public class NablzzScreen extends Screen {
         contentH = y;
     }
 
-    private void drawContent(GuiGraphicsExtractor g, int mx, int my) {
-        Tab t = cur();
-        layoutTab(t);
-        float maxScroll = Math.max(0, contentH - vh);
-        scrollTarget = Math.max(0, Math.min(maxScroll, scrollTarget));
+    private void moveScroll() {
+        scrollTarget = Math.max(0, Math.min(Math.max(0, contentH - vh), scrollTarget));
         scroll += (scrollTarget - scroll) * Math.min(1f, Ui.dt * 14f);
         if (Math.abs(scrollTarget - scroll) < 0.3f) scroll = scrollTarget;
+    }
+
+    private void drawScrollbar(GuiGraphicsExtractor g) {
+        if (contentH <= vh) return;
+        int bh = Math.max(20, (int) (vh * (vh / contentH)));
+        int by = vy + (int) ((vh - bh) * Math.min(1f, scroll / (contentH - vh)));
+        Ui.rr(g, vx + vw - 3, vy, 3, vh, 1, Ui.withAlpha(0xFFFFFF, 12));
+        Ui.rr(g, vx + vw - 3, by, 3, bh, 1, Ui.withAlpha(0xFFFFFF, 70));
+    }
+
+    // ---- start page -------------------------------------------------------------------------------------
+
+    private void drawHome(GuiGraphicsExtractor g, int mx, int my) {
+        hits.clear();
+        hint = "";
+        tooltip = "";
+        moveScroll();
+        g.enableScissor(vx - 2, vy, vx + vw + 2, vy + vh);
+        int top = vy - (int) scroll;
+        int y = query.isBlank() ? drawGroups(g, mx, my, top) : drawResults(g, mx, my, top);
+        g.disableScissor();
+        contentH = y - top;
+        drawScrollbar(g);
+    }
+
+    /** Mouse over a spot of the start page that is not scrolled away. */
+    private boolean over(int mx, int my, int x, int y, int w, int h) {
+        return Ui.in(mx, my, x, y, w, h) && Ui.in(mx, my, vx, vy, vw, vh);
+    }
+
+    private int drawGroups(GuiGraphicsExtractor g, int mx, int my, int y) {
+        int w = vw - 8;
+        // "Group by" switch
+        String[] names = {"Islands", "Categories"};
+        int sw = Ui.tw(names[0]) + Ui.tw(names[1]) + 32, sx = vx;
+        if (w >= sw + Ui.tw("Group by") + 8) {
+            Ui.text(g, "Group by", vx, y + 5, Ui.MUTED);
+            sx += Ui.tw("Group by") + 8;
+        }
+        Ui.rrb(g, sx, y, sw, 18, 5, Ui.FIELD, Ui.LINE);
+        for (int i = 0, x = sx + 2; i < 2; i++) {
+            boolean cat = i == 1, sel = Prefs.byCategory == cat;
+            int bw = Ui.tw(names[i]) + 14;
+            boolean hov = over(mx, my, x, y, bw, 18);
+            if (sel) Ui.rr(g, x, y + 2, bw, 14, 4, Ui.mix(Ui.FIELD, Ui.accent, 0.35f));
+            Ui.textC(g, names[i], x + bw / 2, y + 5, sel || hov ? Ui.TEXT : Ui.MUTED);
+            hits.add(new Hit(x, y, bw, 18, () -> {
+                Prefs.byCategory = cat;
+                dirty = true;
+            }));
+            x += bw;
+        }
+        y += 26;
+
+        Map<String, List<Feature>> groups = new LinkedHashMap<>();
+        String here = null;
+        for (Feature f : Features.all()) {
+            String k = Prefs.byCategory ? f.category() : f.island();
+            groups.computeIfAbsent(k, s -> new ArrayList<>()).add(f);
+            if (here == null && !Prefs.byCategory && Island.isHere(k)) here = k;
+        }
+        List<String> order = new ArrayList<>(groups.keySet());
+        for (String last : new String[]{"Tools", "Visuals", "Anywhere"}) if (order.remove(last)) order.add(last);
+        if (here != null) {
+            order.remove(here);
+            order.add(0, here);
+        }
+        for (String k : order) y = drawGroup(g, mx, my, y, k, groups.get(k), k.equals(here));
+        return y;
+    }
+
+    private int drawGroup(GuiGraphicsExtractor g, int mx, int my, int y, String name, List<Feature> list, boolean here) {
+        int w = vw - 8;
+        boolean open = here ? !hereClosed : !Prefs.COLLAPSED.contains(name);
+        boolean hov = over(mx, my, vx, y, w, 18);
+        if (hov) hint = open ? "Click to fold this group up." : "Click to open this group.";
+        Ui.icon(g, open ? Ui.ICON_OPEN : Ui.ICON_CLOSED, vx + 3, y + 6, hov ? Ui.TEXT : Ui.MUTED);
+        String title = Ui.fit(name, w - 40);
+        Ui.bold(g, title, vx + 16, y + 5, here ? Ui.accent : open || hov ? Ui.TEXT : Ui.MUTED);
+        int x = vx + 16 + Ui.tw(title) + 8;
+        if (here && x + Ui.tw("you are here") + 30 < vx + w) {
+            Ui.text(g, "you are here", x, y + 5, Ui.accent);
+            x += Ui.tw("you are here") + 8;
+        }
+        String count = "" + list.size();
+        Ui.text(g, count, x, y + 5, Ui.DIM);
+        x += Ui.tw(count) + 8;
+        Ui.fill(g, x, y + 9, vx + w - x, 1, Ui.LINE);
+        hits.add(new Hit(vx, y, w, 18, () -> {
+            if (here) {
+                hereClosed = !hereClosed;
+            } else {
+                if (!Prefs.COLLAPSED.remove(name)) Prefs.COLLAPSED.add(name);
+                dirty = true;
+            }
+        }));
+        y += 20;
+        return open ? drawCards(g, mx, my, y, list) + 4 : y;
+    }
+
+    private static final int FEATURE_H = 42;
+
+    /** Two columns of cards, or one when the window is too small for that. */
+    private int drawCards(GuiGraphicsExtractor g, int mx, int my, int y, List<Feature> list) {
+        int w = vw - 8, gap = 6;
+        int cols = (w - gap) / 2 >= 130 ? 2 : 1;
+        int cw = (w - gap * (cols - 1)) / cols;
+        for (int i = 0; i < list.size(); i++) {
+            int cy = y + i / cols * (FEATURE_H + gap);
+            if (cy + FEATURE_H >= vy && cy <= vy + vh) drawFeature(g, mx, my, vx + i % cols * (cw + gap), cy, cw, list.get(i));
+        }
+        return y + (list.size() + cols - 1) / cols * (FEATURE_H + gap);
+    }
+
+    private void drawFeature(GuiGraphicsExtractor g, int mx, int my, int x, int y, int w, Feature f) {
+        boolean run = f.isRunning(), button = f.hasRunButton();
+        boolean hov = over(mx, my, x, y, w, FEATURE_H);
+        Ui.rrb(g, x, y, w, FEATURE_H, 5, hov ? Ui.CARD_HI : Ui.CARD, hov || run ? Ui.mix(Ui.LINE, Ui.accent, 0.5f) : Ui.LINE);
+
+        int controls = button ? 40 : 20;
+        boolean wide = w >= 190; // a narrow card needs the whole first line for the name
+        int gx = x + w - 24, by = wide ? y + 13 : y + 21, px = gx - 20;
+        String name = Ui.fit(f.name(), w - 26 - (wide ? controls : 0));
+        Ui.bold(g, name, x + 9, y + 9, Ui.TEXT);
+        if (button || run) {
+            float pulse = run ? 0.65f + 0.35f * (float) Math.sin(System.currentTimeMillis() / 220.0) : 1f;
+            Ui.rr(g, x + 9 + Ui.tw(name) + 6, y + 10, 6, 6, 3, Ui.mix(Ui.CARD, run ? Ui.GOOD : Ui.BAD, pulse));
+        }
+        Ui.text(g, Ui.fit(f.description(), w - 18 - controls), x + 9, y + 24, Ui.MUTED);
+        if (hov) hint = f.description() + (run ? " Now: " + f.status() + "." : "");
+
+        boolean hg = over(mx, my, gx, by, 16, 16);
+        if (hg) hint = "Settings of " + f.name() + ".";
+        Ui.rr(g, gx, by, 16, 16, 4, hg ? Ui.OFF : Ui.FIELD);
+        Ui.icon(g, Ui.ICON_GEAR, gx + 3, by + 3, hg ? Ui.TEXT : Ui.MUTED);
+        if (button) {
+            boolean hp = over(mx, my, px, by, 16, 16);
+            if (hp) hint = (run ? "Stop " : "Start ") + f.name() + ".";
+            int c = run ? Ui.BAD : Ui.GOOD;
+            Ui.rr(g, px, by, 16, 16, 4, hp ? Ui.mix(Ui.FIELD, c, 0.35f) : Ui.FIELD);
+            Ui.icon(g, run ? Ui.ICON_STOP : Ui.ICON_PLAY, run ? px + 4 : px + 5, by + 4, c);
+            hits.add(new Hit(px, by, 16, 16, () -> toggleFeature(f)));
+        }
+        hits.add(new Hit(x, y, w, FEATURE_H, () -> openModule(f.id()))); // the gear and the rest of the card
+    }
+
+    private static boolean hasAll(String text, String[] words) {
+        for (String s : words) if (!text.contains(s)) return false;
+        return true;
+    }
+
+    private static boolean hasAny(String text, String[] words) {
+        for (String s : words) if (text.contains(s)) return true;
+        return false;
+    }
+
+    private String[] words() {
+        return query.trim().toLowerCase(Locale.ROOT).split("\\s+");
+    }
+
+    private List<Feature> foundFeatures() {
+        String[] words = words();
+        List<Feature> out = new ArrayList<>();
+        for (Feature f : Features.all()) {
+            String all = f.name() + " " + f.id() + " " + f.description() + " " + f.island() + " " + f.category();
+            if (hasAll(all.toLowerCase(Locale.ROOT), words)) out.add(f);
+        }
+        return out;
+    }
+
+    /** Settings with a word of the search in the label; the other words may be in the name of the module, tab or section. */
+    private List<Found> foundSettings() {
+        if (query.equals(foundFor)) return found;
+        foundFor = query;
+        String[] words = words();
+        List<Found> out = new ArrayList<>();
+        for (Module md : modules) {
+            for (int i = 0; i < md.tabs.size(); i++) {
+                Tab t = md.tabs.get(i);
+                for (Section s : t.sections) {
+                    for (Row r : s.rows) {
+                        if (r.label == null || r.label.isEmpty() || r instanceof InfoRow || r instanceof BarRow) continue;
+                        String label = r.label.toLowerCase(Locale.ROOT);
+                        String all = label + " " + (md.name + " " + t.name + " " + s.title).toLowerCase(Locale.ROOT);
+                        if (hasAny(label, words) && hasAll(all, words)) out.add(new Found(md, i, s, r));
+                    }
+                }
+            }
+        }
+        found = out;
+        return out;
+    }
+
+    private int drawResults(GuiGraphicsExtractor g, int mx, int my, int y) {
+        int w = vw - 8;
+        List<Feature> features = foundFeatures();
+        List<Found> settings = foundSettings();
+        if (features.isEmpty() && settings.isEmpty()) {
+            Ui.text(g, Ui.fit("Nothing found. Esc clears the search.", w), vx, y + 5, Ui.MUTED);
+            return y + 20;
+        }
+        if (!features.isEmpty()) {
+            Ui.bold(g, "Features", vx, y + 5, Ui.TEXT);
+            y = drawCards(g, mx, my, y + 20, features) + 4;
+        }
+        if (settings.isEmpty()) return y;
+        Ui.bold(g, "Settings", vx, y + 5, Ui.TEXT);
+        Ui.text(g, "" + settings.size(), vx + Ui.tw("Settings") + 8, y + 5, Ui.DIM);
+        y += 20;
+        for (Found f : settings) {
+            if (y + ROW_H >= vy && y <= vy + vh) {
+                boolean hov = over(mx, my, vx, y, w, ROW_H);
+                Ui.rrb(g, vx, y, w, ROW_H - 2, 4, hov ? Ui.CARD_HI : Ui.CARD, hov ? Ui.accent : Ui.LINE);
+                String label = Ui.fit(f.row.label, w - 16);
+                Ui.text(g, label, vx + 8, y + 6, Ui.TEXT);
+                String where = f.md.name + " > " + f.md.tabs.get(f.tab).name;
+                int room = w - 32 - Ui.tw(label);
+                if (room > 40) Ui.textR(g, Ui.fit(where, room), vx + w - 8, y + 6, Ui.DIM);
+                if (hov) hint = where + " > " + f.sec.title + (f.row.hint == null || f.row.hint.isEmpty() ? "" : ": " + f.row.hint);
+                hits.add(new Hit(vx, y, w, ROW_H - 2, () -> jump(f)));
+            }
+            y += ROW_H;
+        }
+        return y;
+    }
+
+    /** Opens the tab a setting is on, scrolls to it and marks it. */
+    private void jump(Found f) {
+        blur();
+        module = modules.indexOf(f.md);
+        f.md.tab = f.tab;
+        layoutTab(cur());
+        scroll = scrollTarget = Math.max(0, f.sec.relY + f.row.relY - vh / 3);
+        markRow = f.row;
+        markUntil = System.currentTimeMillis() + 2500;
+    }
+
+    /** Enter in the search box: the first result. */
+    private void openFirst() {
+        if (query.isBlank()) return;
+        List<Feature> features = foundFeatures();
+        if (!features.isEmpty()) openModule(features.get(0).id());
+        else if (!foundSettings().isEmpty()) jump(foundSettings().get(0));
+    }
+
+    private void focusSearch() {
+        if (focus == search) return;
+        blur();
+        search.text = query;
+        search.caret = query.length();
+        search.sel = false;
+        search.focused = true;
+        focus = search;
+    }
+
+    // ---- settings pages ---------------------------------------------------------------------------------
+
+    private void drawContent(GuiGraphicsExtractor g, int mx, int my) {
+        if (onHome()) {
+            drawHome(g, mx, my);
+            return;
+        }
+        Tab t = cur();
+        layoutTab(t);
+        moveScroll();
 
         if (mouseDown && dragRow != null) dragRow.drag(mx);
 
@@ -539,19 +899,17 @@ public class NablzzScreen extends Screen {
                 r.hov = Ui.approach(r.hov, hov ? 1f : 0f, 8f);
                 if (r.hov > 0.01f && r.hoverable())
                     Ui.rr(g, r.x - 4, r.y + 1, r.w + 8, r.h - 2, 4, Ui.withAlpha(0xFFFFFF, (int) (9 * r.hov)));
+                if (r == markRow) {
+                    long left = markUntil - System.currentTimeMillis();
+                    if (left <= 0) markRow = null;
+                    else Ui.rr(g, r.x - 4, r.y + 1, r.w + 8, r.h - 2, 4, Ui.withAlpha(Ui.accent, (int) (Math.min(1000, left) * 0.09)));
+                }
                 if (hov) hint = r.hint;
                 r.draw(g, mx, my, hov);
             }
         }
         g.disableScissor();
-
-        // scrollbar
-        if (contentH > vh) {
-            int bh = Math.max(20, (int) (vh * (vh / contentH)));
-            int by = vy + (int) ((vh - bh) * (maxScroll <= 0 ? 0 : scroll / maxScroll));
-            Ui.rr(g, vx + vw - 3, vy, 3, vh, 1, Ui.withAlpha(0xFFFFFF, 12));
-            Ui.rr(g, vx + vw - 3, by, 3, bh, 1, Ui.withAlpha(0xFFFFFF, 70));
-        }
+        drawScrollbar(g);
     }
 
     // ===================================================================================================
@@ -585,8 +943,24 @@ public class NablzzScreen extends Screen {
                 }
             }
         }
+        if (onHome()) {
+            if (search.hit(mx, my)) {
+                focusSearch();
+                search.click(mx);
+                return true;
+            }
+            blur();
+            if (btn == 0 && Ui.in(mx, my, vx, vy, vw, vh)) {
+                for (Hit h : hits) {
+                    if (!Ui.in(mx, my, h.x, h.y, h.w, h.h)) continue;
+                    h.action.run();
+                    break;
+                }
+            }
+            return true;
+        }
         // the tabs of the selected feature in the header
-        for (int i = 0; i < mod().tabs.size(); i++) {
+        for (int i = 0; i < mod().tabs.size() && mx >= vx && mx < navRight(); i++) {
             if (Ui.in(mx, my, navX(i), wy + 8, navW(i), HEADER - 8)) {
                 blur();
                 if (mod().tab != i) {
@@ -634,6 +1008,10 @@ public class NablzzScreen extends Screen {
             sideScroll -= (float) (sy * 24);
             return true;
         }
+        if (my < wy + HEADER && !onHome()) {
+            mod().navScroll -= (float) (sy * 24);
+            return true;
+        }
         scrollTarget -= (float) (sy * 30);
         return true;
     }
@@ -643,11 +1021,16 @@ public class NablzzScreen extends Screen {
         int key = e.key();
         if (focus != null) {
             if (key == 256 || key == 257 || key == 335) { // esc / enter: leave the text box
+                if (key == 256 && focus == search) query = "";
                 if (key != 256 && focus.enter != null) focus.enter.run();
                 blur();
                 return true;
             }
             focus.key(key, e.modifiers());
+            return true;
+        }
+        if (key == 256 && onHome() && !query.isEmpty()) {
+            query = "";
             return true;
         }
         if (key == 256 || key == 344) { // esc / right shift
@@ -658,12 +1041,14 @@ public class NablzzScreen extends Screen {
         else if (key == 264) scrollTarget += 40; // down
         else if (key == 266) scrollTarget -= vh; // page up
         else if (key == 267) scrollTarget += vh; // page down
+        else if (onHome() && key >= 32 && key <= 96) return false; // starts the search (see charTyped), not a hotkey such as panic
         else return super.keyPressed(e);
         return true;
     }
 
     @Override
     public boolean charTyped(CharacterEvent e) {
+        if (focus == null && onHome() && e.codepoint() > ' ') focusSearch(); // just type to search
         if (focus != null) {
             focus.insert(new String(Character.toChars(e.codepoint())));
             return true;
@@ -702,8 +1087,8 @@ public class NablzzScreen extends Screen {
     private static final class Module {
         final String id, name;
         final List<Tab> tabs = new ArrayList<>();
-        int tab;
-        float hov;
+        int tab, shownTab = -1;
+        float hov, navScroll;
         java.util.function.BooleanSupplier running = () -> false;
         Supplier<String> status = () -> "";
         Runnable toggle;
@@ -1508,13 +1893,15 @@ public class NablzzScreen extends Screen {
 
     private static final class Field {
         final boolean numeric;
-        final int w;
+        int w;
         final Supplier<String> get;
         final Consumer<String> set;
         final String placeholder;
         String text = "";
         int caret, x, y;
         boolean focused, sel, bad;
+        /** Not a setting: typing in it does not write the settings to disk. */
+        boolean quiet;
         /** Run when Enter is pressed in the box (the "Add" boxes). */
         Runnable enter;
 
@@ -1662,7 +2049,7 @@ public class NablzzScreen extends Screen {
                 }
             } else {
                 set.accept(text);
-                dirty = true;
+                if (!quiet) dirty = true;
             }
         }
     }
