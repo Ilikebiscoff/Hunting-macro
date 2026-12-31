@@ -31,9 +31,9 @@ import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
 
 /**
- * Semi-automatic updater. Looks at the {@code latest-build} release of the GitHub repo, tells you in chat when
- * a newer jar exists, and {@code /nablzz update} downloads it into the mods folder (hash-checked against the
- * release digest). The old jar is removed when the game closes, so the next launch runs the new code.
+ * Automatic updater. On the first world join it looks at the {@code latest-build} release of the GitHub repo and
+ * downloads a newer jar into the mods folder (hash-checked against the release digest). With automatic updates
+ * switched off it only tells you in chat, and {@code /nablzz update} does the download. The old jar is removed when the game closes, so the next launch runs the new code.
  * Nothing downloaded is ever executed here.
  */
 public final class Updater {
@@ -85,11 +85,11 @@ public final class Updater {
         }
     }
 
-    /** First world join of this launch: quiet check, only speaks up if there is something newer. */
+    /** First world join of this launch: only speaks up if there is something newer, and downloads it if automatic updates are on. */
     public static void onJoin() {
         if (checkedOnJoin) return;
         checkedOnJoin = true;
-        run(true, false);
+        run(true, Prefs.autoUpdate);
     }
 
     /** {@code download=false}: just report. {@code quiet}: say nothing unless an update exists. */

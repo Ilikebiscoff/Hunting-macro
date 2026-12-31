@@ -206,6 +206,11 @@ public class NablzzScreen extends Screen {
         ui.section("Version");
         ui.info("Installed / latest", "Versions of this jar and of the newest build.", Updater::versionInfo, Ui.TEXT);
         ui.info("Last message", "What the updater said last.", () -> Updater.lastMessage, Ui.MUTED);
+        ui.toggle("Update automatically", "Downloads a newer version when you join a world. It runs after you restart the game.",
+                () -> Prefs.autoUpdate, v -> {
+                    Prefs.autoUpdate = v;
+                    Prefs.save();
+                });
         ui.button("Check for update", "Looks at the latest build on GitHub.", "Check", true, () -> Updater.run(false, false));
         ui.button("Download update", "Downloads the newest jar into your mods folder (hash-checked). Restart the game afterwards.", "Download", true, () -> Updater.run(false, true));
         ui.section("About");

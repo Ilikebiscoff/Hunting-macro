@@ -128,7 +128,7 @@ Lava caves: cells right beside lava are no longer forbidden for the pathfinder (
 Each zombie gets 2 hits (`/hunt hits <n> [gapTicks]`), then the black hole.
 
 ## Updating
-On joining a world the mod checks the `latest-build` release and tells you if a newer jar exists. `/nablzz update` (or `/hunt update`) downloads it into your mods folder (SHA-256 checked against the release) and the old jar is removed when the game closes; restart the game to run the new code. `/nablzz version` shows what you have. If the old jar is still in the mods folder after closing, delete it by hand.
+The first time you join a world after starting the game, the mod checks the `latest-build` release and downloads a newer jar into your mods folder (SHA-256 checked against the release). General > Updates > "Update automatically" switches that off; it then only tells you, and `/nablzz update` (or `/hunt update`) does the download. Either way the old jar is removed when the game closes; restart the game to run the new code. `/nablzz version` shows what you have. If the old jar is still in the mods folder after closing, delete it by hand.
 
 ## Caveats
 - **Macros are against Hypixel's rules and can get your account banned. Use at your own risk.**
