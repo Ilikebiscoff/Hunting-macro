@@ -590,8 +590,8 @@ public final class MudwormMacro implements Feature {
         ui.button("Forget blacklist", "Clears the spots skipped in this lobby.", "Clear", false, SpotScanner.BLACKLIST::clear);
 
         ui.tab("Safety", "F");
-        ui.note("Stopping on teleports, players, low health and so on is set for all macros in the Safety section.");
         ui.section("Stuck");
+        ui.note("Stopping on teleports, players, low health and so on is set for all macros in the Safety section.");
         ui.toggle("Warp when stuck", "Run the stuck command of the active zone (Lobby tab) when the macro has not moved for the time below.", () -> Config.unstuckWarp, v -> Config.unstuckWarp = v);
         ui.islider("Stuck after", "Seconds without moving.", 1, 60, () -> Config.stuckSeconds, v -> Config.stuckSeconds = v, " s");
         ui.section("Blatant mode");

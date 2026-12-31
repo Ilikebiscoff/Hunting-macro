@@ -58,7 +58,12 @@ public final class NablzzClientTest implements FabricClientGameTest {
             open(c, id);
             check(id.equals(shown(c)), "the page of " + id + " opens");
             if (PHOTOS.contains(id)) c.takeScreenshot(id);
+            check(!c.computeOnClient(Report::build).contains("[Nablzz] settings of"), "the settings of " + id + " could be built");
         }
+        open(c, "mushroom");
+        c.runOnClient(mc -> ((NablzzScreen) mc.gui.screen()).switchTab("Movement"));
+        c.waitTicks(10);
+        c.takeScreenshot("movement");
         // a page that cannot be built or a macro that cannot stop only leaves a line in the report
         check(!c.computeOnClient(Report::build).contains("[Nablzz] settings of"), "every page could be built");
         c.setScreen(() -> null);
@@ -95,6 +100,7 @@ public final class NablzzClientTest implements FabricClientGameTest {
         check(fake.running, "a macro is left alone when nothing happens");
         move(w);
         check(until(c, 10, () -> !fake.running), "an unexpected teleport stops the macro");
+        c.takeScreenshot("safety-stop");
 
         pause(c, 2000);
         c.setScreen(() -> null);

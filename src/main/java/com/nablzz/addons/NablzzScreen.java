@@ -98,7 +98,8 @@ public class NablzzScreen extends Screen {
         for (int i = 0; i < modules.size(); i++) if (modules.get(i).id.equals(startModule)) module = i;
     }
 
-    private void switchTab(String name) {
+    /** Shows this tab of the open module. */
+    public void switchTab(String name) {
         Module md = mod();
         for (int i = 0; i < md.tabs.size(); i++) {
             if (md.tabs.get(i).name.equals(name)) {
